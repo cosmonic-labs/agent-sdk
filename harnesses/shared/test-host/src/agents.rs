@@ -12,7 +12,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use serde_json::json;
 
 use crate::fixture::*;
-use crate::host::run_types::{CompactionTrigger, Finish, RunError, RunEvent, StartError};
+use crate::host::run_types::{CompactionTrigger, Finish, RunError, RunEvent, StartError, StepContent};
 use crate::host::types::Message;
 use crate::host::{self, Entry};
 
@@ -454,5 +454,49 @@ pub(crate) async fn auto_threshold(f: &Fixture) -> Result<()> {
     let compacted_at = events.iter().position(|e| matches!(e, RunEvent::Compacted(_)));
     let reply_at = events.iter().position(|e| matches!(e, RunEvent::TextDelta(_) | RunEvent::Step(_)));
     ensure!(compacted_at < reply_at, "compacted streams before the reply");
+    Ok(())
+}
+
+/// A run whose tools change between model calls, as when a host loads a tool
+/// or a person adds or removes one mid-run. After the first call the host
+/// adds `shout`; after the second it drops `explode` and lists the rest in a
+/// new order; then nothing changes. The model calls `echo`, then `shout`,
+/// then `explode`, then answers.
+///
+/// A tool added between calls is offered on the next call, after the tools
+/// the agent already had. A removed tool drops out and the others keep their
+/// places. An unchanged list is sent as identical definitions. The call to
+/// the removed tool is answered by the agent as an error and never reaches
+/// the host.
+pub(crate) async fn tools_relisted(f: &Fixture) -> Result<()> {
+    f.agent().tool_changes = vec![(1, vec!["echo", "explode", "patch", "shout"]), (2, vec!["shout", "patch", "echo"])];
+    let (events, outcome) = started(f.run("r-relist", host::RELIST, None).await?)?;
+    let agent = f.agent();
+    let offered: Vec<&Vec<String>> = agent.chats.iter().map(|c| &c.tools).collect();
+    ensure!(offered.len() == 4, "{} model calls: {offered:?}", offered.len());
+    ensure!(offered[0].iter().any(|n| n == "explode") && !offered[0].iter().any(|n| n == "shout"), "first call: {:?}", offered[0]);
+    let mut added = offered[0].clone();
+    added.push("shout".into());
+    ensure!(*offered[1] == added, "after shout was added: {:?}, expected {added:?}", offered[1]);
+    let removed: Vec<String> = added.into_iter().filter(|n| n != "explode").collect();
+    ensure!(*offered[2] == removed, "after explode was removed: {:?}, expected {removed:?}", offered[2]);
+    ensure!(agent.chats[2].defs == agent.chats[3].defs, "an unchanged list was sent with different definitions");
+    let called: Vec<&str> = agent.tool_calls.iter().map(|c| c.name.as_str()).collect();
+    ensure!(called == ["echo", "shout"], "the host was asked to run {called:?}");
+    let refused = events.iter().find_map(|e| match e {
+        RunEvent::Step(s) => match &s.content {
+            StepContent::Tool(results) => results.iter().find(|r| r.call_id == "relist-3"),
+            _ => None,
+        },
+        _ => None,
+    });
+    ensure!(refused.is_some_and(|r| r.is_error), "the call to the removed tool: {refused:?}");
+    ensure!(reply_text(&outcome).contains("TWO"), "reply: {:?}", outcome.reply);
+    for chat in &agent.chats {
+        ensure!(
+            !chat.messages.iter().any(|m| matches!(m, Message::System(t) if t.trim().is_empty())),
+            "an empty system message was sent"
+        );
+    }
     Ok(())
 }
