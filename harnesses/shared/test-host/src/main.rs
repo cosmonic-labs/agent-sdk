@@ -40,6 +40,8 @@ async fn main() -> Result<()> {
             t.case("a requested summary leaves the person's messages, then the summary", requested_history(&f)).await;
             let unknown = Fixture::new(&path)?;
             t.case("an unknown tool outcome ends the run, and nothing is called again", agents::unknown_outcome_stops(&unknown)).await;
+            let relist = Fixture::new(&path)?;
+            t.case("tools are listed again before each model call, in a stable order", agents::tools_relisted(&relist)).await;
         }
         "pi" => {
             contract_suite(&mut t, &contract, Covers::BeforeLatestExchange).await;
