@@ -76,12 +76,22 @@ impl<T: Send> tools::HostWithStore<T> for HasSelf<crate::host::State> {
         store: &Accessor<T, Self>,
     ) -> wasmtime::Result<Result<Vec<tool_types::ToolDef>, tool_types::ListError>> {
         let host = store.with(|mut s| Arc::clone(&s.get().host));
-        Ok(Ok(host
-            .tools()
-            .iter()
-            .filter(|o| host.is_granted(&o.def.name))
-            .map(|o| o.def.clone())
-            .collect()))
+        let defs = match host.tool_change() {
+            // In the order the change names them.
+            Some(change) => change
+                .tools
+                .iter()
+                .filter_map(|name| host.tools().iter().find(|o| &o.def.name == name))
+                .map(|o| o.def.clone())
+                .collect(),
+            None => host
+                .tools()
+                .iter()
+                .filter(|o| host.is_granted(&o.def.name))
+                .map(|o| o.def.clone())
+                .collect(),
+        };
+        Ok(Ok(defs))
     }
 
     async fn call(

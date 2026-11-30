@@ -45,8 +45,21 @@ impl Scenario {
 pub struct Grants {
     /// None offers all declared tools. An empty list offers none.
     pub tools: Option<Vec<String>>,
+    /// Changes to `tools` while the run goes on, as a host makes when a tool
+    /// is loaded, added or removed mid-run.
+    pub tool_changes: Vec<ToolChange>,
     pub hosts: Vec<String>,
     pub folders: Vec<Folder>,
+}
+
+/// From the point the host has served `after_model_calls` model calls, the
+/// granted tools are `tools` instead, for listing and for calls alike, and
+/// the host lists them in that order. The change with the largest
+/// `after_model_calls` that has been reached applies.
+#[derive(Clone)]
+pub struct ToolChange {
+    pub after_model_calls: usize,
+    pub tools: Vec<String>,
 }
 
 #[derive(Clone)]
