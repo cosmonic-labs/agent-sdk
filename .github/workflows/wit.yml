@@ -65,6 +65,13 @@ jobs:
           - package: agent
             id: cosmonic:agent
             dir: wit/cosmonic-agent
+            # Update these combinations when a feature or its prerequisites change.
+            # Each line checks one feature with only the prerequisites it needs.
+            feature-sets: >-
+              agent-run
+              agent-tool-loading
+              agent-run,agent-session-status
+              agent-run,agent-session-status,agent-tool-loading,agent-spawn
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,7 +86,9 @@ jobs:
           wash-version: ${{ env.WASH_VERSION }}
 
       - name: Validate and build
-        run: node .github/scripts/wit/build.mjs "${{ matrix.dir }}" "${{ matrix.id }}"
+        run: >-
+          node .github/scripts/wit/build.mjs "${{ matrix.dir }}" "${{ matrix.id }}"
+          ${{ matrix.feature-sets }}
 
       # Anonymous and read-only, so it only sees public packages; one that is
       # not published yet, or not public, passes with a notice.
