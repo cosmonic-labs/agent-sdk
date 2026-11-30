@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use agent_test::record::{Dispatched, Refusal, Response};
 use agent_test::run_types::{Finish, ReplyPart, RunError, RunOutcome};
-use agent_test::spec::{Call, Folder, HttpStub, Reply, Scenario, Tool};
+use agent_test::spec::{Call, Folder, HttpStub, Reply, Scenario, Tool, ToolChange};
 use agent_test::tool_types::{CallError, OutcomeError, ToolAnnotations, ToolDef, ToolResponse};
 use agent_test::types::{ToolInput, ToolOutput};
 use agent_test::{Finished, Ran, run};
@@ -354,4 +354,168 @@ async fn exhausted_model_script_fails_the_test() {
         error.to_string(),
         "the agent called the model 2 times; the script has 1 replies"
     );
+}
+
+/// The tool names each model call was offered.
+fn offered(result: &Finished) -> Vec<Vec<&str>> {
+    result
+        .record
+        .model_calls
+        .iter()
+        .map(|names| names.iter().map(String::as_str).collect())
+        .collect()
+}
+
+fn names(tools: &[&str]) -> Vec<String> {
+    tools.iter().map(|t| t.to_string()).collect()
+}
+
+#[tokio::test]
+async fn a_tool_added_mid_run_is_offered_on_the_next_model_call() -> Result<()> {
+    let mut test = scenario(
+        "read the notes, then write a summary",
+        vec![
+            Reply::calls(vec![Call::json("read", json!({"path": "notes.txt"}))]),
+            Reply::calls(vec![Call::json("write", json!({"path": "summary.txt"}))]),
+            Reply::text("Done."),
+        ],
+    );
+    // The host lists `write` first once it is granted; the agent still
+    // offers it after the tools it already had.
+    test.tools = vec![
+        text_tool("write", "path", false, "written"),
+        text_tool("read", "path", true, "ship on Friday"),
+        text_tool("grep", "pattern", true, "no match"),
+    ];
+    test.grants.tools = Some(names(&["read", "grep"]));
+    test.grants.tool_changes.push(ToolChange {
+        after_model_calls: 1,
+        tools: names(&["write", "read", "grep"]),
+    });
+
+    let result = run(&test).await?;
+    done(&result);
+    assert_eq!(
+        offered(&result),
+        [
+            vec!["read", "grep"],
+            vec!["read", "grep", "write"],
+            vec!["read", "grep", "write"],
+        ]
+    );
+    let [first, second] = dispatched(&result);
+    assert_eq!(
+        (first.name.as_str(), second.name.as_str()),
+        ("read", "write")
+    );
+    assert_eq!(returned(second, false), "written");
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unchanged_tool_list_sends_identical_definitions() -> Result<()> {
+    let mut test = scenario(
+        "echo twice",
+        vec![
+            Reply::calls(vec![Call::json("echo", json!({"text": "one"}))]),
+            Reply::calls(vec![Call::json("echo", json!({"text": "two"}))]),
+            Reply::text("Echoed twice."),
+        ],
+    );
+    test.tools = vec![
+        text_tool("echo", "text", true, "echoed"),
+        text_tool("grep", "pattern", true, "no match"),
+    ];
+    // A change that grants the same tools is not a change the model sees.
+    test.grants.tool_changes.push(ToolChange {
+        after_model_calls: 1,
+        tools: names(&["grep", "echo"]),
+    });
+
+    let result = run(&test).await?;
+    done(&result);
+    let sent = &result.record.model_tools;
+    assert_eq!(sent.len(), 3);
+    assert!(
+        sent.iter().all(|s| s == &sent[0]),
+        "the definitions changed between calls: {sent:#?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_tool_removed_mid_run_is_withdrawn_and_a_call_to_it_is_refused() -> Result<()> {
+    let mut test = scenario(
+        "read the notes, then delete them",
+        vec![
+            Reply::calls(vec![Call::json("read", json!({"path": "notes.txt"}))]),
+            // The model asks for the tool it saw on its first call.
+            Reply::calls(vec![Call::json(
+                "delete_file",
+                json!({"path": "notes.txt"}),
+            )]),
+            Reply::text("I could not delete them."),
+        ],
+    );
+    test.tools = vec![
+        text_tool("read", "path", true, "ship on Friday"),
+        text_tool("delete_file", "path", false, "deleted"),
+    ];
+    test.grants.tools = Some(names(&["read", "delete_file"]));
+    test.grants.tool_changes.push(ToolChange {
+        after_model_calls: 1,
+        tools: names(&["read"]),
+    });
+
+    let result = run(&test).await?;
+    assert!(
+        matches!(done(&result).reply.as_slice(), [ReplyPart::Text(text)] if text.contains("could not"))
+    );
+    assert_eq!(
+        offered(&result),
+        [vec!["read", "delete_file"], vec!["read"], vec!["read"]]
+    );
+    let [call] = dispatched(&result);
+    assert_eq!(call.name, "read");
+    let [refusal] = result.record.refused.as_slice() else {
+        bail!("unexpected refusals: {:?}", result.record.refused)
+    };
+    assert!(matches!(&refusal.what, Refusal::Tool { name, .. } if name == "delete_file"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn tools_keep_their_places_as_the_list_changes() -> Result<()> {
+    let mut test = scenario(
+        "work through it",
+        vec![
+            Reply::calls(vec![Call::json("a", json!({"x": "1"}))]),
+            Reply::calls(vec![Call::json("c", json!({"x": "2"}))]),
+            Reply::text("Done."),
+        ],
+    );
+    test.tools = ["a", "b", "c", "d", "e"]
+        .iter()
+        .map(|n| text_tool(n, "x", true, "ok"))
+        .collect();
+    test.grants.tools = Some(names(&["a", "b", "c"]));
+    // Listed in a new order, with `b` gone and `d` and `e` new.
+    test.grants.tool_changes.push(ToolChange {
+        after_model_calls: 1,
+        tools: names(&["e", "c", "d", "a"]),
+    });
+
+    let result = run(&test).await?;
+    done(&result);
+    // `a` and `c` keep their places, and the new tools follow them in the
+    // order the host listed them.
+    assert_eq!(
+        offered(&result),
+        [
+            vec!["a", "b", "c"],
+            vec!["a", "c", "e", "d"],
+            vec!["a", "c", "e", "d"],
+        ]
+    );
+    Ok(())
 }
