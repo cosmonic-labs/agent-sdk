@@ -146,8 +146,13 @@ function textOf(content: string | TextContent[]) {
 
 export function toWitMessage(m: TranscriptMessage): HostMessage | null {
     switch (m.role) {
-        case 'system':
-            return { tag: 'system', val: textOf(m.content) };
+        case 'system': {
+            // A system message with no text only declares a change to the
+            // tools, which reach the host in the request's options. Sending it
+            // would put an empty system message in the conversation.
+            const text = textOf(m.content);
+            return text.trim() ? { tag: 'system', val: text } : null;
+        }
         case 'user': {
             const parts = typeof m.content === 'string' ? [{ type: 'text' as const, text: m.content }] : m.content;
             return {
