@@ -39,3 +39,23 @@ export function inStableOrder<T extends { name: string }>(previous: readonly T[]
     // A Map keeps insertion order: what is left is in the order listed.
     return [...ordered, ...left.values()];
 }
+
+// `current` in the order its tools were first declared. A transcript that
+// declares its tools in steps (Pi's system messages with `toolsAdded` and
+// `toolsRemoved`) replays a changed definition as a removal and an addition,
+// which would move that tool to the end. Ordered by first declaration, it
+// keeps its place. A tool `declared` does not name goes last, in its order.
+export function inDeclaredOrder<T extends { name: string }>(
+    current: readonly T[],
+    declared: readonly { name: string }[],
+): T[] {
+    const first = new Map<string, number>();
+    declared.forEach((t, i) => {
+        if (!first.has(t.name)) {
+            first.set(t.name, i);
+        }
+    });
+    const at = (t: T) => first.get(t.name) ?? Number.MAX_SAFE_INTEGER;
+    // Array.prototype.sort is stable, so ties keep `current`'s order.
+    return [...current].sort((a, b) => at(a) - at(b));
+}
