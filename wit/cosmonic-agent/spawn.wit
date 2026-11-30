@@ -57,7 +57,7 @@ interface spawn {
     @unstable(feature = agent-spawn)
     use tool-component-types.{catalog-name, component-ref, grants, tool-component-source};
     @unstable(feature = agent-spawn)
-    use spawn-types.{run-id, session-info, child-run, child-run-error};
+    use spawn-types.{run-id, session-info, session-run, session-run-error};
 
     /// An agent described by the caller.
     @unstable(feature = agent-spawn)
@@ -274,7 +274,7 @@ interface spawn {
         /// The caller never sent a run of that id to this child.
         unknown-run,
         /// The run failed, or its outcome is no longer kept.
-        failed(child-run-error),
+        failed(session-run-error),
         /// Could not be served now. Retry may succeed.
         unavailable(option<string>),
         /// This handle belongs to another component.
@@ -336,7 +336,7 @@ interface spawn {
         /// this message. Resolves when accepted, with a new subscription to
         /// the run.
         @unstable(feature = agent-spawn)
-        send: async func(run-id: run-id, message: user-message) -> result<child-run, send-error>;
+        send: async func(run-id: run-id, message: user-message) -> result<session-run, send-error>;
 
         /// A new subscription to a run the caller sent here, including the
         /// first run `spawn` started. A run that has ended, however it ended,
@@ -345,7 +345,7 @@ interface spawn {
         /// itself fails `failed(expired)` only once the outcome is no longer
         /// kept, and `unknown-run` for a run the caller never sent.
         @unstable(feature = agent-spawn)
-        watch-run: async func(run-id: run-id) -> result<child-run, wait-error>;
+        watch-run: async func(run-id: run-id) -> result<session-run, wait-error>;
 
         /// The outcome of a run the caller sent here, once it ends. Works
         /// from any later run and after the child has ended.
