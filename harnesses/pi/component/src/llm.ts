@@ -28,11 +28,12 @@ import type {
 } from '@earendil-works/pi-ai';
 import type { Reply, TranscriptMessage } from './types.ts';
 import { dispose, typeConst } from '../../../shared/js/wit.ts';
-import { createAssistantMessageEventStream, getCurrentTools } from '@earendil-works/pi-ai';
+import { createAssistantMessageEventStream, getCurrentTools, getDeclaredTools } from '@earendil-works/pi-ai';
 import { chat } from 'cosmonic:agent/chat@0.4.2';
 import { describe as describeModel, open } from 'cosmonic:agent/models@0.4.2';
 
 import { agentArguments, offeredInput, toolArguments } from '../../../shared/js/tool-input.ts';
+import { inDeclaredOrder } from '../../../shared/js/tool-list.ts';
 
 export const MODEL: Model<Api> = {
     id: 'default',
@@ -395,7 +396,9 @@ export function hostStreamFn(
             // Host-resolved alias: the agent never lists models or picks one.
             model = await open(MODEL.id);
             stage = 'chat';
-            const tools = getCurrentTools(context.messages);
+            // In the order each tool was first declared, so a tool whose
+            // definition changed mid-run keeps its place (shared/js/tool-list.ts).
+            const tools = inDeclaredOrder(getCurrentTools(context.messages), getDeclaredTools(context.messages));
             const messages = context.messages.map(toWitMessage).filter((m) => m !== null);
             [chunks, outcome] = await startChat(model, messages, chatOptions(tools, options));
             stage = 'generation';

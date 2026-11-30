@@ -6,7 +6,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { inStableOrder } from '../../../shared/js/tool-list.ts';
+import { getCurrentTools, getDeclaredTools } from '@earendil-works/pi-ai';
+
+import { inDeclaredOrder, inStableOrder } from '../../../shared/js/tool-list.ts';
 
 const tools = (...names: string[]) => names.map((name) => ({ name, description: name }));
 const names = (list: { name: string }[]) => list.map((t) => t.name);
@@ -59,4 +61,25 @@ test('tools sharing a name are matched in turn', () => {
         inStableOrder(before, listed).map((t) => t.description),
         ['1', '2', '3', '4'],
     );
+});
+
+test('a tool whose definition changes mid-run keeps its place on the wire', () => {
+    const tool = (name: string, description: string) => ({ name, description, parameters: { type: 'object' } });
+    // How Pi's transcript declares the tools: the first set, then a step that
+    // redefines `a` (a removal and an addition) and adds `c`.
+    const messages = [
+        { role: 'system', content: 'You are Pi.', toolsAdded: [tool('a', 'old'), tool('b', 'b')], timestamp: 0 },
+        { role: 'user', content: 'hi', timestamp: 1 },
+        { role: 'system', content: '', toolsRemoved: [{ name: 'a' }], toolsAdded: [tool('a', 'new'), tool('c', 'c')], timestamp: 2 },
+    ] as unknown as Parameters<typeof getCurrentTools>[0];
+    // Replayed as it stands, `a` moves to the end.
+    assert.deepEqual(names(getCurrentTools(messages)), ['b', 'a', 'c']);
+    const sent = inDeclaredOrder(getCurrentTools(messages), getDeclaredTools(messages));
+    assert.deepEqual(names(sent), ['a', 'b', 'c']);
+    assert.equal(sent[0].description, 'new');
+});
+
+test('a removed tool leaves the declared order of the rest alone', () => {
+    const current = tools('a', 'c');
+    assert.deepEqual(names(inDeclaredOrder(current, tools('a', 'b', 'c'))), ['a', 'c']);
 });
