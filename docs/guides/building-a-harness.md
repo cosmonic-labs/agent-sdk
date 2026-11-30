@@ -147,7 +147,7 @@ Follow these rules on every call:
 
 ### List, offer and relay
 
-List the tools before each model call and offer them to the model. A host can change a workload's tools while a run goes on. It loads a tool when the model calls `load_tools`, and a person can add or remove one. A harness that lists the tools only at the start of a run sends none of those changes to the model until the next run. `tools.list` is a cheap call to the host, so make it every time.
+List the tools before each model call that offers tools, and offer them to the model. A host can change a workload's tools while a run goes on. It loads a tool when the model calls `load_tools`, and a person can add or remove one. A harness that lists the tools only at the start of a run sends none of those changes to the model until the next run. `tools.list` is a cheap call to the host, so make it every time. A call that offers no tools, such as a summary for compaction or minimal-agent's last call at its step limit, needs no list.
 
 `tools.list` returns `tool-types.tool-def`. `chat-options.tools` takes the `inference-types.tool-def` the model sees, which has no annotations or version. From [`src/tools.rs`](../../components/minimal-agent/src/tools.rs):
 
@@ -175,7 +175,7 @@ Model providers cache a prompt by its prefix, and the tool definitions are part 
 - A newly listed tool goes at the end.
 - A tool that is no longer listed drops out.
 
-Match tools by name, not by position, because a host may list the same tools in a different order from one call to the next. minimal-agent does this in `in_stable_order` ([`src/tools.rs`](../../components/minimal-agent/src/tools.rs)), and the Pi harness in [`shared/js/tool-list.ts`](../../harnesses/shared/js/tool-list.ts). Anything else you build from the tool set, such as a line in the system prompt, should be rebuilt from the ordered list so that it is unchanged too.
+Match tools by name, not by position, because a host may list the same tools in a different order from one call to the next. minimal-agent does this in `in_stable_order` ([`src/tools.rs`](../../components/minimal-agent/src/tools.rs)), and the Pi harness in [`shared/js/tool-list.ts`](../../harnesses/shared/js/tool-list.ts). Anything else you build from the tool set, such as a line in the system prompt, should be rebuilt from the ordered list so that it is unchanged too. If your agent loop keeps its tools as a log of additions and removals, as Pi's does, a changed definition replays as a removal and an addition and moves to the end. Pi sends its tools in the order each was first declared, so that tool keeps its place.
 
 ### Handle a tool that is no longer listed
 
