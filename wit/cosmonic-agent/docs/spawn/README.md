@@ -383,7 +383,6 @@ before they are marked `@since`, so pin the exact version.
 - The session tree and spawn are behind `agent-spawn`,
   which also needs `agent-tool-loading`, `agent-run` and `agent-session-status`.
 
-[`features.json`](../../features.json) lists each feature and what it needs.
 For wit-bindgen, list the features you need
 (`features: ["agent-tool-loading", "agent-spawn", "agent-run", "agent-session-status"]`).
 A Wasmtime host sets the same options on the `LinkOptions`
@@ -399,4 +398,3 @@ its generated `add_to_linker` takes.
 | [`spawn-types.wit`](../../spawn-types.wit) | Session state, runs, budgets |
 | [`session-tree.wit`](../../session-tree.wit) | `session-tree` |
 | [`spawn.wit`](../../spawn.wit) | `spawn` and the `child-session` resource |
-| [`features.json`](../../features.json) | Each unstable feature and the features it needs |

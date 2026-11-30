@@ -82,8 +82,7 @@ Tool loading needs no leases, trees or budgets,
 so it can stabilize on its own schedule.
 `agent-spawn` also builds on `agent-run` and `agent-session-status`, whose types it uses.
 
-A gate cannot name the gates it needs, so each supported set of features is listed in
-[`features.json`](../../features.json) and checked on every build.
+The WIT build in CI checks each feature with its prerequisites.
 A stable item cannot use an unstable one, so the gates stabilize in this order:
 `agent-run`, then `agent-session-status` and `agent-tool-loading`, then `agent-spawn`.
 

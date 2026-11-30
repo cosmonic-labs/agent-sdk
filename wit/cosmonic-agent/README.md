@@ -265,8 +265,9 @@ hosts and agents adopt it.
   `agent-tool-loading` and `agent-spawn` today). An unstable item can change
   shape in any patch release, and no compatibility holds across patches for
   it, so a consumer of an unstable feature pins the exact version.
-- [`features.json`](features.json) lists each unstable feature and the
-  features it needs; the build checks that each set resolves. A stable item
+- `agent-run` and `agent-tool-loading` can each be enabled on their own.
+  `agent-session-status` requires `agent-run`. Enable all three when using
+  `agent-spawn`. CI checks each of these combinations. A stable item
   cannot use an unstable one, so features stabilize in that order:
   `agent-run`, then `agent-session-status` and `agent-tool-loading`, then
   `agent-spawn`.
