@@ -514,6 +514,9 @@ impl<S: Sink> Turn<'_, S> {
                 self.overflow_retry = false;
                 // Nothing replaced: the same call would overflow again.
                 if self.compact(Trigger::Overflow, None).await? {
+                    // The summary call took time in which the tools may
+                    // have changed, so the retry lists them again too.
+                    self.relist().await;
                     continue;
                 }
             }
