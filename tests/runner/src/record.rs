@@ -59,6 +59,9 @@ pub struct Record {
     pub egress: Vec<Egress>,
     /// Model calls served, with the tool names each one offered.
     pub model_calls: Vec<Vec<String>>,
+    /// The tool definitions each model call was sent, exactly as sent, in
+    /// their debug form: equal strings mean identical definitions.
+    pub model_tools: Vec<String>,
     /// Faults in the test itself, such as a model called more often than the
     /// script has replies. Any of these fails the test.
     pub problems: Vec<String>,

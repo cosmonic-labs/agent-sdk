@@ -164,6 +164,7 @@ pub async fn run(test: &Scenario) -> Result<Finished> {
         replies: Mutex::new(replies),
         tools: OnceLock::new(),
         granted: test.grants.tools.clone(),
+        tool_changes: test.grants.tool_changes.clone(),
         stub_calls: Mutex::default(),
         http: test.http.clone(),
         rec: Mutex::new(Record::default()),
@@ -209,7 +210,8 @@ pub async fn run(test: &Scenario) -> Result<Finished> {
         }
     }
     // A granted name nothing offers is a typo that would grant nothing.
-    for name in test.grants.tools.iter().flatten() {
+    let changed = test.grants.tool_changes.iter().flat_map(|c| &c.tools);
+    for name in test.grants.tools.iter().flatten().chain(changed) {
         if !seen.contains(name) {
             bail!("grants.tools names {name}, which no tool offers");
         }

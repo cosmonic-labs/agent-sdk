@@ -270,6 +270,7 @@ impl<T: Send> chat::HostWithStore<T> for HasSelf<State> {
         let calls = {
             let mut rec = host.record();
             rec.model_calls.push(offered);
+            rec.model_tools.push(format!("{:?}", options.tools));
             rec.model_calls.len()
         };
         let Some(next) = next else {

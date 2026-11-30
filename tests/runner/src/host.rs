@@ -102,6 +102,8 @@ pub struct Host {
     pub tools: OnceLock<Vec<Offered>>,
     /// Granted tool names; `None` grants every declared tool.
     pub granted: Option<Vec<String>>,
+    /// Changes to `granted` by the number of model calls served.
+    pub tool_changes: Vec<spec::ToolChange>,
     pub stub_calls: Mutex<HashMap<String, usize>>,
     pub http: Vec<spec::HttpStub>,
     pub rec: Mutex<Record>,
@@ -133,10 +135,23 @@ impl Host {
         self.tools.get().map(Vec::as_slice).unwrap_or_default()
     }
 
+    /// The tool change in effect now, if one is.
+    pub fn tool_change(&self) -> Option<&spec::ToolChange> {
+        let served = self.record().model_calls.len();
+        self.tool_changes
+            .iter()
+            .filter(|c| c.after_model_calls <= served)
+            .max_by_key(|c| c.after_model_calls)
+    }
+
     pub fn is_granted(&self, name: &str) -> bool {
-        self.granted
-            .as_ref()
-            .is_none_or(|g| g.iter().any(|n| n == name))
+        match self.tool_change() {
+            Some(change) => change.tools.iter().any(|n| n == name),
+            None => self
+                .granted
+                .as_ref()
+                .is_none_or(|g| g.iter().any(|n| n == name)),
+        }
     }
 
     /// The state for a store of component `by`, with its own grants.
