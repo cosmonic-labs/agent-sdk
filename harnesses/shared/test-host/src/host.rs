@@ -62,6 +62,9 @@ pub struct StoredState {
 pub struct ChatRecord {
     pub messages: Vec<Message>,
     pub tools: Vec<String>,
+    /// The tool definitions as sent, in their debug form: equal strings mean
+    /// identical definitions.
+    pub defs: String,
     pub inputs: Vec<types::ToolInput>,
     pub response_format: types::ResponseFormat,
 }
@@ -91,6 +94,24 @@ pub struct Agent {
     pub stall_model: bool,
     pub model_stalled: bool,
     pub unknown_outcome: bool,
+    /// Changes to the tools the host lists while a run goes on, as a host
+    /// makes when a tool is loaded, added or removed: once this many model
+    /// calls have been served, these tools, in this order. The latest change
+    /// reached applies; before any, `echo`, `explode` and `patch`. A call to a
+    /// tool not listed now is an unknown tool.
+    pub tool_changes: Vec<(usize, Vec<&'static str>)>,
+}
+
+impl Agent {
+    /// The names of the tools the host lists now.
+    fn listed_names(&self) -> Vec<&'static str> {
+        self.tool_changes
+            .iter()
+            .filter(|(after, _)| *after <= self.chats.len())
+            .max_by_key(|(after, _)| *after)
+            .map(|(_, names)| names.clone())
+            .unwrap_or_else(|| vec!["echo", "explode", "patch"])
+    }
 }
 
 impl Agent {
@@ -465,6 +486,52 @@ pub const SUMMARIZATION_MARKER: &str = "CONTEXT CHECKPOINT COMPACTION";
 /// transcript to summarize is the first user message.
 pub const PI_SUMMARY_SYSTEM: &str = "You are summarizing the earlier part of a working session";
 
+/// The `RELIST` exchange: one tool call per model call, by how many tool
+/// results follow the person's message, then an answer naming them all.
+fn relist_script(messages: &[Message]) -> Option<Script> {
+    let at = messages.iter().rposition(|m| matches!(m, Message::User(_)))?;
+    if !messages.get(at).and_then(user_text)?.starts_with(RELIST) {
+        return None;
+    }
+    let results: Vec<String> = messages[at..]
+        .iter()
+        .filter_map(|m| match m {
+            Message::Tool(results) => Some(results),
+            _ => None,
+        })
+        .flatten()
+        .flat_map(|r| r.output.iter())
+        .filter_map(|o| match o {
+            types::ToolOutput::Text(t) => Some(t.clone()),
+            _ => None,
+        })
+        .collect();
+    let (name, arguments) = match results.len() {
+        0 => ("echo", serde_json::json!({"text": "one"})),
+        1 => ("shout", serde_json::json!({"text": "two"})),
+        2 => ("explode", serde_json::json!({})),
+        _ => {
+            let reply = format!("The tools said: {}", results.join(" | "));
+            return Some(Script::Reply {
+                chunks: vec![chunk(ChunkDelta::Text(reply.clone()))],
+                outcome: Ok(completion(vec![part(AssistantContent::Text(reply), None)], FinishReason::Stop)),
+            });
+        }
+    };
+    let call = ToolCall {
+        id: format!("relist-{}", results.len() + 1),
+        name: name.into(),
+        arguments: types::ToolArguments::Json(arguments.to_string()),
+    };
+    Some(Script::Reply {
+        chunks: vec![chunk(ChunkDelta::Text("Using the tool.".into()))],
+        outcome: Ok(completion(
+            vec![part(AssistantContent::Text("Using the tool.".into()), None), part(AssistantContent::ToolUse(call), None)],
+            FinishReason::ToolCalls,
+        )),
+    })
+}
+
 /// The index of the message that asks for a summary, if `messages` is a
 /// summary request from any of the harnesses. The person's focus, when
 /// there is one, is the user message right after it.
@@ -492,7 +559,15 @@ pub const REFUSE_SUMMARY: &str = "refuse the summary";
 /// - "plan": a call to the agent's own `update_plan`;
 /// - "patch": a call to the freeform `patch` tool with raw patch text;
 /// - anything else: a two-chunk text reply.
+/// The person's message that opens a run whose tools change between model
+/// calls (with `Agent::tool_changes`): the model calls `echo`, then `shout`,
+/// then `explode`, then answers.
+pub const RELIST: &str = "relist";
+
 fn script(messages: &[Message]) -> Script {
+    if let Some(reply) = relist_script(messages) {
+        return reply;
+    }
     let last = messages.last();
     if let Some(Message::Tool(results)) = last {
         let text = results
@@ -625,6 +700,7 @@ impl<T: Send> chat::HostWithStore<T> for HasSelf<State> {
             agent.chats.push(ChatRecord {
                 messages: messages.clone(),
                 tools: options.tools.iter().map(|t| t.name.clone()).collect(),
+                defs: format!("{:?}", options.tools),
                 inputs: options.tools.iter().map(|t| t.input.clone()).collect(),
                 response_format: options.response_format.clone(),
             });
@@ -719,7 +795,7 @@ impl<T: Send> session::HostWithStore<T> for HasSelf<State> {
     }
 }
 
-// ----- tools: echo, one that fails, and a freeform patch tool -----
+// ----- tools: echo, one that fails, a freeform patch tool, and shout -----
 
 impl tools::Host for State {}
 
@@ -744,35 +820,46 @@ fn tool_def_as(name: &str, description: &str, input: types::ToolInput) -> tools:
     }
 }
 
+/// The host's tools by name: echo, one that fails, a freeform patch tool,
+/// and `shout`, which a run can gain with `Agent::tool_changes`.
+fn tool(name: &str) -> Option<tools::ToolDef> {
+    let text = r#"{"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}"#;
+    Some(match name {
+        "echo" => tool_def("echo", "Echo the text back", text),
+        "explode" => tool_def("explode", "Always fails", r#"{"type": "object"}"#),
+        "patch" => tool_def_as(
+            "patch",
+            "Apply a patch",
+            types::ToolInput::Grammar(types::Grammar {
+                syntax: types::GrammarSyntax::Lark,
+                definition: PATCH_GRAMMAR.into(),
+            }),
+        ),
+        "shout" => tool_def("shout", "Echo the text back in capitals", text),
+        _ => return None,
+    })
+}
+
 impl<T: Send> tools::HostWithStore<T> for HasSelf<State> {
-    async fn list(_store: &Accessor<T, Self>) -> wasmtime::Result<Result<Vec<tools::ToolDef>, tools::ListError>> {
-        Ok(Ok(vec![
-            tool_def(
-                "echo",
-                "Echo the text back",
-                r#"{"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}"#,
-            ),
-            tool_def("explode", "Always fails", r#"{"type": "object"}"#),
-            tool_def_as(
-                "patch",
-                "Apply a patch",
-                types::ToolInput::Grammar(types::Grammar {
-                    syntax: types::GrammarSyntax::Lark,
-                    definition: PATCH_GRAMMAR.into(),
-                }),
-            ),
-        ]))
+    async fn list(store: &Accessor<T, Self>) -> wasmtime::Result<Result<Vec<tools::ToolDef>, tools::ListError>> {
+        let names = store.with(|mut s| s.get().agent.lock().unwrap().listed_names());
+        Ok(Ok(names.into_iter().filter_map(tool).collect()))
     }
 
     async fn call(
         store: &Accessor<T, Self>,
         request: ToolCall,
     ) -> wasmtime::Result<Result<tools::ToolResponse, tools::CallError>> {
-        let unknown = store.with(|mut s| {
+        let (unknown, listed) = store.with(|mut s| {
             let mut agent = s.get().agent.lock().unwrap();
             agent.tool_calls.push(request.clone());
-            std::mem::take(&mut agent.unknown_outcome)
+            (std::mem::take(&mut agent.unknown_outcome), agent.listed_names().contains(&request.name.as_str()))
         });
+        if !listed {
+            return Ok(Err(tool_types::CallError::NotDispatched(tool_types::DispatchError::UnknownTool(
+                request.name.clone(),
+            ))));
+        }
         if unknown {
             return Ok(Err(tool_types::CallError::OutcomeUnknown(tool_types::OutcomeError::Upstream(
                 "the provider went away".into(),
@@ -787,12 +874,22 @@ impl<T: Send> tools::HostWithStore<T> for HasSelf<State> {
                     is_error: false,
                 }
             }
+            ("shout", types::ToolArguments::Json(json)) => {
+                let arguments: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+                tool_types::ToolResponse {
+                    output: vec![types::ToolOutput::Text(
+                        arguments["text"].as_str().unwrap_or_default().to_uppercase(),
+                    )],
+                    structured: None,
+                    is_error: false,
+                }
+            }
             ("patch", types::ToolArguments::Text(text)) => tool_types::ToolResponse {
                 output: vec![types::ToolOutput::Text(format!("applied {} bytes", text.len()))],
                 structured: None,
                 is_error: false,
             },
-            ("echo" | "patch", other) => {
+            ("echo" | "patch" | "shout", other) => {
                 return Ok(Err(tool_types::CallError::NotDispatched(tool_types::DispatchError::InvalidArguments(
                     format!("wrong kind of arguments: {other:?}"),
                 ))));
