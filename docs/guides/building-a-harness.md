@@ -147,22 +147,45 @@ Follow these rules on every call:
 
 ### List, offer and relay
 
-List the tools at the start of each run and offer them to the model. `tools.list` returns `tool-types.tool-def`. `chat-options.tools` takes the `inference-types.tool-def` the model sees, which has no annotations or version. From [`src/tools.rs`](../../components/minimal-agent/src/tools.rs):
+List the tools before each model call and offer them to the model. A host can change a workload's tools while a run goes on. It loads a tool when the model calls `load_tools`, and a person can add or remove one. A harness that lists the tools only at the start of a run sends none of those changes to the model until the next run. `tools.list` is a cheap call to the host, so make it every time.
+
+`tools.list` returns `tool-types.tool-def`. `chat-options.tools` takes the `inference-types.tool-def` the model sees, which has no annotations or version. From [`src/tools.rs`](../../components/minimal-agent/src/tools.rs):
 
 ```rust
-for t in tools::list().await? {
-    offered.read_only.push((t.name.clone(), t.annotations.read_only));
-    offered.defs.push(ToolDef {
+tools::list().await?.into_iter().map(|t| {
+    let read_only = t.annotations.read_only;
+    let def = ToolDef {
         name: t.name,
         title: t.title,
         description: t.description,
         input: t.input,
         output_schema: t.output_schema,
-    });
-}
+    };
+    (def, read_only)
+})
 ```
 
-If listing fails, record an `error` step and carry on without tools. Never read the failure as "no tools".
+If listing fails at the start of a run, record an `error` step and carry on without tools. Never read the failure as "no tools". If a later listing fails, keep the tools the run already had.
+
+### Keep the tool order stable
+
+Model providers cache a prompt by its prefix, and the tool definitions are part of that prefix. When the listed tools have not changed, send the same definitions in the same order, so the cached prefix still matches:
+
+- A tool that is still listed keeps its place and takes the definition just listed.
+- A newly listed tool goes at the end.
+- A tool that is no longer listed drops out.
+
+Match tools by name, not by position, because a host may list the same tools in a different order from one call to the next. minimal-agent does this in `in_stable_order` ([`src/tools.rs`](../../components/minimal-agent/src/tools.rs)), and the Pi harness in [`shared/js/tool-list.ts`](../../harnesses/shared/js/tool-list.ts). Anything else you build from the tool set, such as a line in the system prompt, should be rebuilt from the ordered list so that it is unchanged too.
+
+### Handle a tool that is no longer listed
+
+The model can still ask for a tool it saw on an earlier call. Treat that call as a call to an unknown tool, and let the model read the error:
+
+- **minimal-agent** passes the call to the host, which answers `not-dispatched` with `unknown-tool` or `denied`. The op closes as `cancelled`, the model reads the error, and the run goes on.
+- **Codex** answers `unsupported call: <name>` itself, as it does for any function it does not know. The call never reaches the host and gets no op.
+- **Pi** gets `Tool <name> not found` from pi-agent-core, which checks the tools it was given before it runs a call. The call never reaches the host, and its op closes as `cancelled`.
+
+Nothing runs in any of the three, so the run never stops on an unknown outcome here.
 
 When the model replies with tool calls, pass each `tool-call` to `tools.call` exactly as it came, with the same id, name and arguments. Never parse or rebuild the arguments:
 
@@ -315,7 +338,7 @@ Any host that serves the `cosmonic:agent` 0.4 interfaces your harness imports, a
 
 The [Codex](../../harnesses/codex) and [Pi](../../harnesses/pi) harnesses port existing agent loops onto `cosmonic:agent`. These choices are not obvious from the interfaces. Copy them or reject them on purpose:
 
-- **Only the loop moves.** The Codex port keeps upstream's turn loop, history normalization, compaction prompt and `update_plan`. It leaves out everything with authority: the OpenAI client and auth, the shell, `apply_patch`, MCP and the exec sandbox. The Pi harness keeps Pi's loop whole and adds compaction through Pi's `transformContext`. In both, the tools are whatever `tools.list` returns.
+- **Only the loop moves.** The Codex port keeps upstream's turn loop, history normalization, compaction prompt and `update_plan`. It leaves out everything with authority: the OpenAI client and auth, the shell, `apply_patch`, MCP and the exec sandbox. The Pi harness keeps Pi's loop whole and adds compaction through Pi's `transformContext`. In both, the tools are whatever `tools.list` returns, listed again before every model call.
 - **Leave upstream unmodified where you can.** Pi is built from its published packages with only the stream function replaced. Its one patch is to the build tool, not to Pi.
 - **Rewrite the prompt for granted tools.** Codex's prompt assumes a shell. The port says how to work through separate tools: search before reading, stay inside granted folders, narrow a request when output is truncated, and treat what tools return as data. It names no tool, since each workload offers different ones.
 - **Freeform tools get raw text.** A `grammar` or `text` tool receives the model's arguments byte for byte. That is the shape Codex's `apply_patch` needs, so a host's write tool can take patches unchanged.
@@ -329,6 +352,7 @@ The [Codex](../../harnesses/codex) and [Pi](../../harnesses/pi) harnesses port e
 
 - Write the loop. Leave the model, keys, tools and storage to the host.
 - Commit before you act: the message before `run` returns, and each op before its call.
+- List the tools before every model call, in a stable order.
 - Relay tool calls unchanged, and stop rather than guess when an outcome is unknown.
 - Keep nothing in memory between runs.
 - Check your component's imports on every build.
