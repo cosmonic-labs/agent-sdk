@@ -23,7 +23,7 @@
  * is kept in memory between runs: the next one reads the session.
  */
 
-import type { AgentTool, StreamFn } from '@earendil-works/pi-agent-core';
+import type { AgentTool, PrepareNextTurnContext, StreamFn } from '@earendil-works/pi-agent-core';
 import type { ImageContent, SystemMessage, TextContent, UserMessage } from '@earendil-works/pi-ai';
 import type { Counts, Reply, Step, TranscriptMessage } from './types.ts';
 import type { Journal } from './session.ts';
@@ -43,6 +43,7 @@ import {
     startError,
 } from '../../../shared/js/run-rules.ts';
 import { agentSchema, rememberListed, toolArguments } from '../../../shared/js/tool-input.ts';
+import { inStableOrder } from '../../../shared/js/tool-list.ts';
 import { abortable, typeConst } from '../../../shared/js/wit.ts';
 import {
     SUMMARY_SYSTEM,
@@ -319,12 +320,15 @@ async function accept(req: RunRequest) {
     // Set by the run once it starts: what a tool call with an unknown outcome
     // does to it.
     const hooks: { unresolved?(reason: string): void } = {};
-    try {
-        tools = await agentTools({
+    // Lists the tools, now and again before each later model call of the run.
+    const listTools = () =>
+        agentTools({
             dispatch: (id) => journalRef?.dispatch(id) ?? false,
             finish: (id, o) => journalRef?.finish(id, o),
             unresolved: (why) => hooks.unresolved?.(why),
         });
+    try {
+        tools = await listTools();
     } catch (e) {
         toolsError = `listing tools failed, so this run has none: ${describe(e)}`;
     }
@@ -340,7 +344,7 @@ async function accept(req: RunRequest) {
     const turn = await openTurn(req.user, userStep, (prior) => (prior.length ? prior : [system]), req.run);
     journalRef = turn.journal;
     const deadline = req.maxDuration != null ? now() + req.maxDuration : null;
-    return { ...req, turn, tools, toolsError, deadline, hooks };
+    return { ...req, turn, tools, listTools, toolsError, deadline, hooks };
 }
 
 // The tool loop: Pi calls the model, makes the tool calls it asks for, hands
@@ -591,6 +595,30 @@ async function work(acc: Awaited<ReturnType<typeof accept>>, sink: Sink): Promis
         return out;
     };
 
+    // The host may change the workload's tools while the run goes on (a tool
+    // loaded, a tool a person added or removed), so they are listed again
+    // before every model call after the first. pi-agent-core compares the new
+    // set with the tools the transcript declares and, when they differ,
+    // appends a system message that adds and removes the difference; the
+    // model's tool list is read back from those messages. The new set keeps
+    // the old order (a new tool at the end, a removed one dropped), so an
+    // unchanged list adds nothing and the model is sent the same tools. A call
+    // to a tool that has dropped out is answered by pi-agent-core as not
+    // found and never reaches the host. A listing that fails keeps the tools
+    // the run had. Must not throw.
+    const prepareNextTurn = async ({ context: current }: PrepareNextTurnContext) => {
+        if (failure || limit || gone) {
+            return undefined;
+        }
+        try {
+            const listed = await acc.listTools();
+            return { context: { ...current, tools: inStableOrder(current.tools ?? [], listed) } };
+        } catch (e) {
+            console.error(`listing tools again failed, so the run keeps the tools it had: ${describe(e)}`);
+            return undefined;
+        }
+    };
+
     try {
         const added = await runAgentLoop(
             [acc.user],
@@ -599,6 +627,7 @@ async function work(acc: Awaited<ReturnType<typeof accept>>, sink: Sink): Promis
                 model: MODEL,
                 convertToLlm,
                 transformContext,
+                prepareNextTurn,
             },
             async (ev) => {
                 if (ev.type === 'message_update' && ev.assistantMessageEvent?.type === 'text_delta') {
