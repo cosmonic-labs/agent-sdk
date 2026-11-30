@@ -335,7 +335,9 @@ Admitting re-resolves and compares; any difference asks again.
 A load beyond the ceiling waits as `awaiting-approval`;
 a later identical `load` returns that state.
 Two loads are identical when they name the same executable digests, resolve to the same reach,
-and offer the same function set: `functions` compared as a set, with `none` meaning every function.
+and offer the same function set. Compare the functions selected by `offers-functions` as a set.
+`all` selects every function the component provides. `some(names)` selects the named functions.
+An empty list or an unknown name is `invalid`.
 The snapshot records the function set and the grantor sees it.
 A load that offers more functions than an entry is not identical to it and asks again;
 one that offers fewer fits the entry.
@@ -524,7 +526,7 @@ on one already `set-aside` it does nothing.
 
 ## 7. `spawn`: children
 
-A child moves through these states (`child-state`; `other` is for a state this version does not name):
+A child moves through these states (`session-state`; `other` is for a state this version does not name):
 
 ```mermaid
 stateDiagram-v2
@@ -541,7 +543,7 @@ stateDiagram-v2
 In `live`, report the child's status as the implementer reports it under `session-status`,
 with no `finish` text the child chose (7.14) and no run ids below the caller's direct children (7.15).
 
-The last run a caller started in a child moves through these (`run-state`, in `session-info.sent-run`),
+The last run a caller started in a child moves through these (`run-state`, in `session-info.last-sent-run`),
 with contentless progress (`run-progress`) while it is in progress:
 
 ```mermaid
@@ -715,6 +717,8 @@ otherwise `denied` (3.16).
 A child ends on `end`, its `max-duration`, its parent session's end,
 or when the spawning component's identity ends (workload deleted or recreated).
 Each of these stops the child's subtree as section 9 describes.
+An orderly `end` of an admitted session reports `ended(none)`.
+A run can finish successfully while its session stays live for another run.
 A child that ended because its parent ended, or its spawner's identity ended,
 reports `ended(some(parent-ended))`, and so does every descendant it takes with it.
 A child's existence also rests on its spawner holding `spawn` (7.11).
@@ -743,7 +747,7 @@ A descendant can still signal through how much it spends and when, at that coars
 ### 7.16 Size caps
 
 Cap instructions, schemas and messages (operator settings), answering `invalid`.
-Cap open `child-run` subscriptions per caller (10.9);
+Cap open `session-run` subscriptions per caller (10.9);
 past the cap, `send` and `watch-run` answer `unavailable` without opening another.
 A `send` refused this way starts no run, so a retry once a subscription closes starts it once.
 
@@ -1031,7 +1035,7 @@ Every spawn and run acceptance reserves its place atomically.
 | `watch-children` streams | 4 per caller |
 | `session-status` watches | 4 per caller |
 | Open `list-offers` streams | 4 per caller |
-| Open `child-run` subscriptions | 16 per caller |
+| Open `session-run` subscriptions | 16 per caller |
 | Instructions, schema, message (7.16) | 64 KiB, 64 KiB, 256 KiB |
 | `max-output-bytes` when unset | 256 KiB |
 | Image size, pull time, pulls (3.9) | 256 MiB, 2 minutes, 10 per minute per caller |
@@ -1166,7 +1170,7 @@ Withdraw the caller's `spawn` power, then retry: `disabled`, not the existing ch
 ### 13.8 State, not notices
 
 Start runs in three children and end the caller's run.
-The next run's `list-children` shows each child's `sent-run` with its state.
+The next run's `list-children` shows each child's `last-sent-run` with its state.
 
 ### 13.9 Subtree stop
 
@@ -1180,7 +1184,7 @@ Drop the `cancel` call right after it starts: the stop still completes.
 ### 13.10 Lost machine
 
 Cut off a child's machine mid-run:
-within the lease timeout its `sent-run` is `failed(interrupted)` and its `live` status shows `last-run` ended `interrupted`;
+within the lease timeout its `last-sent-run` is `failed(interrupted)` and its `live` status shows `last-run` ended `interrupted`;
 a later write from that machine is rejected;
 the next run shows `blocked(placement-delay)`;
 the journal ends the interrupted run with `unresolved` op results.

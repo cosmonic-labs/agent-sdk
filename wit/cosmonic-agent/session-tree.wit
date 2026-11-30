@@ -74,12 +74,17 @@ interface session-tree {
     @unstable(feature = agent-spawn)
     get-lineage: async func() -> result<lineage, session-tree-error>;
 
-    /// The caller's direct children, oldest first; with `descendants`, its
-    /// whole subtree, each session after its parent. Ended children stay
-    /// listed for a while. A caller that has spawned nothing gets an empty
-    /// list.
+    /// Stream a snapshot of the caller's direct children, oldest first.
+    /// With `descendants`, include the whole subtree, each session after
+    /// its parent. Ended children stay listed for a while. An empty
+    /// snapshot ends without emitting a record.
+    ///
+    /// A failure to start is the call's own error. Read or drop the stream
+    /// before awaiting the future. It resolves to `ok` when the snapshot
+    /// is complete or the caller stops early. If the listing fails midway,
+    /// the future reports the error and the records already sent stay valid.
     @unstable(feature = agent-spawn)
-    list-children: async func(query: child-query) -> result<list<session-info>, session-tree-error>;
+    list-children: async func(query: child-query) -> result<tuple<stream<session-info>, future<result<_, session-tree-error>>>, session-tree-error>;
 
     /// The same listing, then each change. A slow reader may miss an
     /// intermediate change but always gets each session's latest record.

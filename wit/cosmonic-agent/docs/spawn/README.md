@@ -90,7 +90,7 @@ flowchart TD
 ```
 
 A catalog tool component within the caller's ceiling needs no grantor.
-`load` also answers with an error when it is refused or malformed (`load-error`).
+`load` also answers with an error when it is refused or malformed (`tool-load-error`).
 
 ### Delegating to a child
 
@@ -108,7 +108,7 @@ sequenceDiagram
     P->>I: watch-run("review")
     I-->>P: progress, then the outcome
     P->>I: get-info()
-    I-->>P: sent-run: review, in-progress
+    I-->>P: last-sent-run: review, in-progress
     P->>I: wait("review")
     C->>I: outcome
     I->>I: check output shape and size
@@ -126,7 +126,7 @@ A parent reads two things about a child in its `session-info`.
 with the child's `session-status`:
 what is in progress, whether it holds something for a person,
 and how its last run ended, whoever started it.
-`sent-run` says how the last run this parent sent there stands, as the parent sees it,
+`last-sent-run` says how the last run this parent sent there stands, as the parent sees it,
 including endings only the parent sees, such as `withheld` or `expired`.
 
 ## Interfaces
@@ -280,7 +280,7 @@ let (auth, billing) = (auth?, billing?);
 
 let info = auth.get_info().await?;
 // info.name = Some("reviewer-pr-42-auth"), info.session_id = "ses-8c1f…",
-// info.sent_run = Some(SentRun { run_id: "review", state: RunState::InProgress })
+// info.last_sent_run = Some(SentRun { run_id: "review", state: RunState::InProgress })
 
 let progress = auth.watch_run("review").await?.progress; // working, blocked, counts…
 
@@ -316,15 +316,17 @@ for topic in ["pricing", "competitors", "regulation"] {
 }
 
 // Run 2, maybe on another machine: where does each stand?
-for info in session_tree::list_children(ChildQuery { descendants: false }).await? {
+let (mut children, done) = session_tree::list_children(ChildQuery { descendants: false }).await?;
+while let Some(info) = children.next().await {
     // info.name = Some("research-pricing"), info.session_id = "ses-41d2…",
-    // info.sent_run = Some(SentRun { run_id: "r1", state: RunState::Done })
-    if let Some(SentRun { run_id, state: RunState::Done }) = &info.sent_run {
+    // info.last_sent_run = Some(SentRun { run_id: "r1", state: RunState::Done })
+    if let Some(SentRun { run_id, state: RunState::Done }) = &info.last_sent_run {
         let child = spawn::get_child(info.name.as_deref().unwrap()).await?;
         let notes = child.wait(run_id).await?;
         // ...
     }
 }
+done.await?;
 ```
 
 What happens:
@@ -332,7 +334,7 @@ What happens:
 - Dropping a handle releases the reference only;
   `get-child` finds the child again by name from any later run (7.8, 7.17).
 - `watch-children` streams the same records within a run (11.2).
-- If a child's machine is lost mid-run, its `sent-run` becomes `failed(interrupted)` rather than hanging,
+- If a child's machine is lost mid-run, its `last-sent-run` becomes `failed(interrupted)` rather than hanging,
   and a later `send` starts a new run (8.2).
 - `cancel` and `end` reach everything below the child (section 9).
 
@@ -394,7 +396,7 @@ its generated `add_to_linker` takes.
 | [`tool-component-types.wit`](../../tool-component-types.wit) | Grants, tool component sources and states |
 | [`tool-discovery.wit`](../../tool-discovery.wit) | `tool-discovery` |
 | [`tool-loading.wit`](../../tool-loading.wit) | `tool-loading` |
-| [`spawn-types.wit`](../../spawn-types.wit) | Child state, runs, budgets |
+| [`spawn-types.wit`](../../spawn-types.wit) | Session state, runs, budgets |
 | [`session-tree.wit`](../../session-tree.wit) | `session-tree` |
 | [`spawn.wit`](../../spawn.wit) | `spawn` and the `child-session` resource |
 | [`features.json`](../../features.json) | Each unstable feature and the features it needs |

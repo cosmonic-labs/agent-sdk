@@ -37,7 +37,7 @@ interface tool-loading {
 
     /// Who put a tool component in the session.
     @unstable(feature = agent-tool-loading)
-    variant origin {
+    variant tool-component-origin {
         /// The workload declared it. The implementer never sets it aside on
         /// its own to make room.
         workload-declared,
@@ -67,12 +67,12 @@ interface tool-loading {
         /// Where it stands.
         state: tool-component-state,
         /// Who added it.
-        origin: origin,
+        origin: tool-component-origin,
     }
 
     /// What a load did.
     @unstable(feature = agent-tool-loading)
-    record load-result {
+    record tool-load-result {
         /// The tool component as it now stands.
         tool-component: tool-component-info,
         /// The names of tool components set aside to stay within the
@@ -82,7 +82,7 @@ interface tool-loading {
 
     /// The caller's tool components and its function budget.
     @unstable(feature = agent-tool-loading)
-    record working-set {
+    record tool-working-set {
         /// Declared first, then loaded, in order.
         tool-components: list<tool-component-info>,
         /// Functions offered to the model now.
@@ -93,7 +93,7 @@ interface tool-loading {
 
     /// Which limit a load would exceed.
     @unstable(feature = agent-tool-loading)
-    variant load-limit {
+    variant tool-load-limit {
         /// Nothing can be set aside to stay within the function budget.
         offered-functions,
         /// Tool components bound in the workload.
@@ -108,9 +108,9 @@ interface tool-loading {
 
     /// A limit a load would exceed.
     @unstable(feature = agent-tool-loading)
-    record load-limit-exceeded {
+    record tool-load-limit-exceeded {
         /// Which limit.
-        limit: load-limit,
+        limit: tool-load-limit,
         /// The configured limit, where the implementer reports it. Never a
         /// live count.
         max: option<u64>,
@@ -119,7 +119,7 @@ interface tool-loading {
     /// Why a load failed. Detail strings are diagnostic: the implementer's
     /// own words, safe to show the caller, never to be parsed.
     @unstable(feature = agent-tool-loading)
-    variant load-error {
+    variant tool-load-error {
         /// Loading is not enabled for this caller. Permanent.
         disabled,
         /// Policy or a person refused, a refusal's cooldown is running, or
@@ -129,7 +129,7 @@ interface tool-loading {
         /// Another tool component already holds the name.
         name-taken,
         /// A limit would be exceeded.
-        over-limit(load-limit-exceeded),
+        over-limit(tool-load-limit-exceeded),
         /// Malformed: an unknown catalog name or function, an empty function
         /// list, a source this implementer does not serve, an image that
         /// could not be read, or a component whose imports its grants do not
@@ -144,7 +144,7 @@ interface tool-loading {
 
     /// Why a set-aside did nothing.
     @unstable(feature = agent-tool-loading)
-    variant set-aside-error {
+    variant tool-set-aside-error {
         /// Loading is not enabled for this caller. Permanent.
         disabled,
         /// The caller holds no tool component of that name.
@@ -162,7 +162,7 @@ interface tool-loading {
 
     /// Why the working set could not be read.
     @unstable(feature = agent-tool-loading)
-    variant read-error {
+    variant tool-working-set-read-error {
         /// Loading is not enabled for this caller. Permanent.
         disabled,
         /// Could not be served now. Retry may succeed.
@@ -180,7 +180,7 @@ interface tool-loading {
     /// (a refusal's cooldown still applies), and any other is returned as it
     /// stands. Dropping the call stops waiting; the load goes on.
     @unstable(feature = agent-tool-loading)
-    load: async func(source: tool-component-source) -> result<load-result, load-error>;
+    load: async func(source: tool-component-source) -> result<tool-load-result, tool-load-error>;
 
     /// Set aside a tool component the caller loaded: its tools leave the
     /// model's list from the next `tools.list`, and it becomes `set-aside`.
@@ -189,9 +189,9 @@ interface tool-loading {
     /// this withdraws the request; on one `failed` or `denied`, it removes it
     /// from the listing.
     @unstable(feature = agent-tool-loading)
-    set-aside: async func(name: string) -> result<_, set-aside-error>;
+    set-aside: async func(name: string) -> result<_, tool-set-aside-error>;
 
     /// The caller's tool components now.
     @unstable(feature = agent-tool-loading)
-    list-loaded: async func() -> result<working-set, read-error>;
+    list-loaded: async func() -> result<tool-working-set, tool-working-set-read-error>;
 }

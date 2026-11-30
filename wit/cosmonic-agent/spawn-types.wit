@@ -90,9 +90,9 @@ interface spawn-types {
         other(string),
     }
 
-    /// Where a child stands.
+    /// Where a session stands in its lifetime.
     @unstable(feature = agent-spawn)
-    variant child-state {
+    variant session-state {
         /// Waiting on a grantor. Holds no instance and no reach; runs sent
         /// to it wait too. Below the caller's direct children the summary is
         /// empty.
@@ -107,8 +107,9 @@ interface spawn-types {
         /// Admitted, but takes no more runs, for this reason. It keeps its
         /// conversation. Only `exhausted` lifts, when the budget is raised.
         halted(stop-reason),
-        /// Ended; the reason, when it was not an orderly `end`. A refused or
-        /// withdrawn pending child ends this way, freeing its place.
+        /// `ended(none)` means an admitted session closed through an orderly
+        /// `end`. Other endings carry their stop reason. For example,
+        /// ending a pending session yields `ended(some(withdrawn))`.
         ended(option<stop-reason>),
         /// A state this version does not name, by its kebab-case name, never
         /// empty. Treat the child as taking no runs now, and read it again
@@ -116,10 +117,10 @@ interface spawn-types {
         other(string),
     }
 
-    /// Why a child's run failed after it was accepted. Detail strings are
+    /// Why an accepted session run yielded no outcome for the caller. Detail strings are
     /// diagnostic: the implementer's own words, never the child's.
     @unstable(feature = agent-spawn)
-    variant child-run-error {
+    variant session-run-error {
         /// Cancelled, at whatever phase it had reached. Effects caused
         /// before the child stopped remain.
         cancelled,
@@ -157,7 +158,7 @@ interface spawn-types {
         /// Ended with an outcome.
         done,
         /// Ended without one.
-        failed(child-run-error),
+        failed(session-run-error),
         /// A state this version does not name, by its kebab-case name, never
         /// empty. Treat the run as not yet ended: `wait` resolves it.
         other(string),
@@ -196,14 +197,14 @@ interface spawn-types {
         /// How far below its root it sits: 1 for a root's child.
         depth: u32,
         /// Where it stands.
-        state: child-state,
+        state: session-state,
         /// The last run the caller started there and how it stands as the
         /// caller sees it, including endings only the caller sees, such as
         /// `withheld`, `not-admitted` and `expired`. `none` for deeper
         /// descendants and for a child the caller never sent to. The child's
         /// own last ended run, whoever started it, is `last-run` in its
         /// `live` status.
-        sent-run: option<sent-run>,
+        last-sent-run: option<sent-run>,
         /// An operator-named host group or zone it last ran in, for display.
         location: option<string>,
         /// What it and its subtree have spent.
@@ -267,7 +268,7 @@ interface spawn-types {
         other(string),
     }
 
-    /// One subscription to a child's run: its progress, then its outcome.
+    /// One subscription to a session's run, with its progress and outcome.
     ///
     /// The two halves are independent. The outcome resolves when the run
     /// ends whether or not progress is read; unread progress frames are
@@ -277,10 +278,10 @@ interface spawn-types {
     /// either half only stops listening; the run goes on, and
     /// `child-session.wait` collects it later.
     @unstable(feature = agent-spawn)
-    record child-run {
+    record session-run {
         /// Contentless progress until the run ends.
         progress: stream<run-progress>,
         /// The outcome, once the run ends.
-        outcome: future<result<run-outcome, child-run-error>>,
+        outcome: future<result<run-outcome, session-run-error>>,
     }
 }

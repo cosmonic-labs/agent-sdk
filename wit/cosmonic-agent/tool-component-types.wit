@@ -83,6 +83,16 @@ interface tool-component-types {
         credentials: list<string>,
     }
 
+    /// Which of a component's tools to offer to the model.
+    @unstable(feature = agent-tool-loading)
+    variant function-selection {
+        /// Offer every tool the component provides.
+        all,
+        /// Offer the tools named here. An empty list or an unknown name is
+        /// `invalid`.
+        some(list<string>),
+    }
+
     /// A tool component the caller describes itself.
     @unstable(feature = agent-tool-loading)
     record tool-component-spec {
@@ -94,9 +104,8 @@ interface tool-component-types {
         component: component-ref,
         /// What it may touch.
         grants: grants,
-        /// The functions to offer, by name; `none` offers all of them. An
-        /// empty list is `invalid`.
-        functions: option<list<string>>,
+        /// The functions this component offers to the model.
+        offers-functions: function-selection,
     }
 
     /// Where a tool component comes from. The caller builds it.

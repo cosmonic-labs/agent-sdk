@@ -32,7 +32,7 @@ interface tool-discovery {
 
     /// One catalog entry the caller may load or hand to a child.
     @unstable(feature = agent-tool-loading)
-    record offer {
+    record tool-offer {
         /// The catalog name, as `tool-component-source.catalog` takes it.
         name: catalog-name,
         /// What it does, from the catalog.
@@ -76,5 +76,5 @@ interface tool-discovery {
     /// and an error when discovery failed midway: the offers already sent
     /// stay valid, but they are not all the matches.
     @unstable(feature = agent-tool-loading)
-    list-offers: async func(query: option<string>) -> result<tuple<stream<offer>, future<result<_, discovery-error>>>, discovery-error>;
+    list-offers: async func(query: option<string>) -> result<tuple<stream<tool-offer>, future<result<_, discovery-error>>>, discovery-error>;
 }

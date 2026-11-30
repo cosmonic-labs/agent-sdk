@@ -48,7 +48,7 @@ Nothing here blocks prompt injection.
 | `tool-component-types` | (types only: grants, tool component sources, states) | `agent-tool-loading` |
 | `tool-discovery` | ask which tool components are available | `agent-tool-loading` |
 | `tool-loading` | load tool components into itself and set them aside | `agent-tool-loading` |
-| `spawn-types` | (types only: child state, runs, budgets) | `agent-spawn` |
+| `spawn-types` | (types only: session state, runs, budgets) | `agent-spawn` |
 | `session-tree` | read the session tree it belongs to: where it sits, its remaining budget, and the sessions below it | `agent-spawn` |
 | `spawn` | start child sessions and drive them | `agent-spawn` |
 
@@ -133,7 +133,7 @@ One rule also covers cases that would otherwise each need a special refusal.
 ### 3.4 State on the child, not a notice queue
 
 What a parent needs about a child is the current state of the last run it started there,
-carried in `session-info.sent-run`; `watch-children` covers the in-run case.
+carried in `session-info.last-sent-run`; `watch-children` covers the in-run case.
 A child runs one run at a time, started by its parent, a person or a trigger,
 so at the start of its next run a parent needs where each child stands,
 not a stream of events delivered once.
@@ -163,13 +163,13 @@ The types are variants and named records wherever a flag or an empty field would
 so no field must be left empty and a catalog entry cannot be edited by the caller.
 A catalog entry is named by `catalog-name`, a type alias, so the bindings say what the string is at no cost.
 `output-shape` is one variant rather than a schema option plus a `structured-only` flag.
-`child-state` is one variant rather than three fields with eight combinations.
-`child-run`, `sent-run` and the `-limit-exceeded` records are records, not tuples, so their fields are named.
+`session-state` is one variant rather than three fields with eight combinations.
+`session-run`, `sent-run` and the `-limit-exceeded` records are records, not tuples, so their fields are named.
 
 ### 3.7 Each function has its own error
 
 Errors are per function or per interface
-(`spawn-error`, `send-error`, `wait-error`, `lookup-error`, `child-error`, `load-error`, `set-aside-error`, `read-error`, `discovery-error`, `session-tree-error`),
+(`spawn-error`, `send-error`, `wait-error`, `lookup-error`, `child-error`, `tool-load-error`, `tool-set-aside-error`, `tool-working-set-read-error`, `discovery-error`, `session-tree-error`),
 so each names only what can be returned,
 and each interface owns its errors: changing one never changes another interface's types.
 Each error is split by what the caller can do about it,
@@ -178,8 +178,9 @@ from a child that takes no more runs (`halted`, `ended`).
 
 ### 3.8 Listing and watching stay two functions
 
-`list-children` returns a list and `watch-children` a stream of events.
-One function would need a variant result, which is clumsier to call.
+`list-children` streams one snapshot of session records and ends.
+`watch-children` streams events and stays open for changes after the snapshot.
+Separate functions let a caller iterate the records directly when it only needs the snapshot.
 Both take a `child-query` record instead of a bare flag, so a call site names what it asks for.
 A record cannot gain a field without breaking (3.23), so a new filter arrives as a new function or at a breaking release.
 
@@ -323,10 +324,10 @@ The single state a badge shows is a fixed derivation from them, stated once in t
   With one state, an unknown value hides everything, including whether a person is needed;
   with three facts, the other two stay readable.
   One ordered state also makes each new value change the meaning of the ones below it.
-- **It matches the child records.** `child-state` already keeps where a child stands apart from its runs,
-  and `sent-run` keeps the caller's own view of the run it sent.
+- **It matches the child records.** `session-state` already keeps where a child stands apart from its runs,
+  and `last-sent-run` keeps the caller's own view of the run it sent.
   A child's `last-run` is the session's last ended run, whoever started it;
-  `sent-run` is the last run this caller started there, with endings only the caller sees.
+  `last-sent-run` is the last run this caller started there, with endings only the caller sees.
 - **It follows established practice.** The Kubernetes API conventions move away from a single phase field
   toward separate conditions, because a phase is a state machine that cannot grow without breaking clients,
   while conditions are observations a client combines for display.
@@ -359,8 +360,8 @@ the package README says how they move at the next breaking release.
 
 ### 3.25 Any run can be followed again
 
-`watch-run` returns a fresh `child-run` for any run the caller sent, including the first run `spawn` started.
-`spawn` returning a `child-run` beside the handle would cover only the first run and only the call that started it.
+`watch-run` returns a fresh `session-run` for any run the caller sent, including the first run `spawn` started.
+`spawn` returning a `session-run` beside the handle would cover only the first run and only the call that started it.
 With `watch-run`, a caller that dropped its subscription, or a later run, follows the same run again,
 and each subscription is independent of the others and of the outcome.
 
@@ -502,7 +503,7 @@ A trap would end the caller's instance for a mistake it can recover from,
 and some bindings cannot catch it.
 Each fallible method answers `not-owner` instead (CONFORMANCE 7.17).
 
-### 5.19 `spawn` returning the first run's `child-run`
+### 5.19 `spawn` returning the first run's `session-run`
 
 It covers only the first run and only the call that started it; `watch-run` covers every run (3.25).
 
