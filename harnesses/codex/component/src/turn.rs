@@ -365,6 +365,8 @@ struct Turn<'a, S: Sink> {
     run: &'a str,
     history: ContextManager,
     system: Vec<String>,
+    /// The driver's instructions, the first part of `system`.
+    instructions: Option<String>,
     tools: Vec<tt::ToolDef>,
     known: KnownTools,
     schema: Option<String>,
@@ -620,6 +622,26 @@ impl<S: Sink> Turn<'_, S> {
         Ok(outputs)
     }
 
+    /// List the host's tools again, so a tool loaded or added while the run
+    /// goes on reaches the model on its next call, and one removed leaves it.
+    /// A call to a tool that has left is answered "unsupported call" here and
+    /// never reaches the host. The order is stable (see `offer`), so an
+    /// unchanged list sends the same definitions and the same system prompt,
+    /// and a cached prompt prefix still matches. A listing that fails keeps
+    /// the tools the run had.
+    async fn relist(&mut self) {
+        let listed = match host::list_tools().await {
+            Ok(listed) => listed,
+            Err(e) => {
+                eprintln!("codex-agent: listing tools again failed, so the run keeps the tools it had: {e}");
+                return;
+            }
+        };
+        self.tools = offer(&self.tools, listed);
+        self.known = known_tools(&self.tools);
+        self.system = system_prompt(self.instructions.as_deref(), self.schema.as_deref(), &self.tools);
+    }
+
     async fn turn(&mut self) -> Result<Finish, Stop> {
         // `run_pre_sampling_compact`. Upstream compacts before it records the
         // turn's input, so the person's new message follows the summary. Here
@@ -639,12 +661,17 @@ impl<S: Sink> Turn<'_, S> {
             }
             replaced?;
         }
+        // `work` listed the tools for the first call.
+        let mut first = true;
         loop {
             if self.counts.steps >= self.limits.max_steps {
                 return Ok(Finish::MaxSteps);
             }
             if self.past_deadline() {
                 return Ok(Finish::MaxDuration);
+            }
+            if !std::mem::take(&mut first) {
+                self.relist().await;
             }
             let sampled = self.sample().await?;
             let completion = sampled.completion;
@@ -754,24 +781,58 @@ fn read_only_note(tools: &[tt::ToolDef]) -> Option<String> {
     )
 }
 
-/// Run one turn, streaming its progress to `sink`, and record how it ended.
-/// The run's last commit comes before this returns.
-pub async fn work(sink: &mut impl Sink, req: &TurnRequest, acc: Accepted) -> Ended {
-    let Accepted { journal, conversation, base, deadline } = acc;
-    let run = req.run.as_str();
+/// The tools to offer the model: the host's `listed` tools and the agent's
+/// own plan tool, in the order `previous` had them. A tool still listed keeps
+/// its place and takes its listed definition, a newly listed tool goes at the
+/// end, and a tool no longer listed drops out. So the same tools listed again,
+/// in any order, give the same definitions in the same order.
+///
+/// The plan tool is the agent's own and always offered. A host tool by the
+/// same name could not be told apart from it, so it is not offered.
+fn offer(previous: &[tt::ToolDef], mut listed: Vec<tt::ToolDef>) -> Vec<tt::ToolDef> {
+    listed.retain(|t| t.name != crate::plan::NAME);
+    listed.push(crate::plan::tool_def());
+    in_stable_order(previous, listed)
+}
 
-    let (mut tools, list_error) = match host::list_tools().await {
-        Ok(tools) => (tools, None),
-        Err(e) => (Vec::new(), Some(e)),
-    };
-    // The plan tool is the agent's own and always offered. A host tool by
-    // the same name could not be told apart from it, so it is not offered.
-    if tools.iter().any(|t| t.name == crate::plan::NAME) {
-        eprintln!("codex-agent: the host offers a tool named {}; the agent's own plan tool is used instead", crate::plan::NAME);
-        tools.retain(|t| t.name != crate::plan::NAME);
+/// `listed` in the order of `previous`: each tool in `previous` that is still
+/// listed keeps its place and takes its listed form, then the tools `previous`
+/// did not have follow in the order listed. Tools are matched by name and,
+/// when a name repeats, by which of that name they are.
+fn in_stable_order(previous: &[tt::ToolDef], listed: Vec<tt::ToolDef>) -> Vec<tt::ToolDef> {
+    // Each tool's name, and how many tools by that name came before it.
+    fn keys(tools: &[tt::ToolDef]) -> Vec<(&str, usize)> {
+        let mut seen = std::collections::HashMap::<&str, usize>::new();
+        tools
+            .iter()
+            .map(|t| {
+                let count = seen.entry(t.name.as_str()).or_default();
+                *count += 1;
+                (t.name.as_str(), *count)
+            })
+            .collect()
     }
-    let known: KnownTools = tools
+    let listed_keys: Vec<(String, usize)> = keys(&listed).into_iter().map(|(n, c)| (n.to_string(), c)).collect();
+    let mut left: Vec<Option<tt::ToolDef>> = listed.into_iter().map(Some).collect();
+    let mut ordered = Vec::with_capacity(left.len());
+    for (name, count) in keys(previous) {
+        let kept = listed_keys
+            .iter()
+            .position(|(n, c)| n == name && *c == count)
+            .and_then(|i| left.get_mut(i))
+            .and_then(Option::take);
+        ordered.extend(kept);
+    }
+    ordered.extend(left.into_iter().flatten());
+    ordered
+}
+
+/// How each offered tool takes its input, by name. The plan tool is
+/// answered in the agent, so it is never among them.
+fn known_tools(tools: &[tt::ToolDef]) -> KnownTools {
+    tools
         .iter()
+        .filter(|t| t.name != crate::plan::NAME)
         .map(|t| {
             let input = match t.input {
                 llm::ToolInput::JsonSchema(_) => Input::Json,
@@ -779,20 +840,42 @@ pub async fn work(sink: &mut impl Sink, req: &TurnRequest, acc: Accepted) -> End
             };
             (t.name.clone(), input)
         })
-        .collect();
-    let read_only = read_only_note(&tools);
-    tools.push(crate::plan::tool_def());
+        .collect()
+}
+
+/// The system prompt: the driver's instructions, Codex's base instructions,
+/// the note for sessions whose tools only read, and the schema the answer
+/// must satisfy.
+fn system_prompt(instructions: Option<&str>, schema: Option<&str>, tools: &[tt::ToolDef]) -> Vec<String> {
     let mut system = Vec::new();
-    if let Some(i) = &req.instructions {
-        system.push(i.clone());
-    }
+    system.extend(instructions.map(str::to_string));
     system.push(BASE_INSTRUCTIONS.to_string());
-    system.extend(read_only);
-    if let Some(s) = &req.schema {
+    system.extend(read_only_note(tools));
+    if let Some(s) = schema {
         system.push(format!(
             "Your final answer must be only a JSON value that satisfies this JSON Schema, with no other text: {s}"
         ));
     }
+    system
+}
+
+/// Run one turn, streaming its progress to `sink`, and record how it ended.
+/// The run's last commit comes before this returns.
+pub async fn work(sink: &mut impl Sink, req: &TurnRequest, acc: Accepted) -> Ended {
+    let Accepted { journal, conversation, base, deadline } = acc;
+    let run = req.run.as_str();
+
+    let (listed, list_error) = match host::list_tools().await {
+        Ok(tools) => (tools, None),
+        Err(e) => (Vec::new(), Some(e)),
+    };
+    if listed.iter().any(|t| t.name == crate::plan::NAME) {
+        eprintln!("codex-agent: the host offers a tool named {}; the agent's own plan tool is used instead", crate::plan::NAME);
+    }
+    // The host's tools in its order, then the plan tool.
+    let tools = offer(&[], listed);
+    let known = known_tools(&tools);
+    let system = system_prompt(req.instructions.as_deref(), req.schema.as_deref(), &tools);
     let auto_compact_limit = host::context_length().await.map(|w| i64::from(w) * 9 / 10);
     let mut turn = Turn {
         known,
@@ -802,6 +885,7 @@ pub async fn work(sink: &mut impl Sink, req: &TurnRequest, acc: Accepted) -> End
         run,
         history: ContextManager::new(conversation),
         system,
+        instructions: req.instructions.clone(),
         schema: req.schema.clone(),
         effort: req.effort,
         trace_parent: req.trace_parent.clone(),
@@ -877,6 +961,73 @@ pub async fn work(sink: &mut impl Sink, req: &TurnRequest, acc: Accepted) -> End
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn def(name: &str, description: &str) -> tt::ToolDef {
+        let mut def = crate::plan::tool_def();
+        def.name = name.into();
+        def.description = description.into();
+        def
+    }
+
+    fn listed(names: &[&str]) -> Vec<tt::ToolDef> {
+        names.iter().map(|n| def(n, n)).collect()
+    }
+
+    fn names(tools: &[tt::ToolDef]) -> Vec<&str> {
+        tools.iter().map(|t| t.name.as_str()).collect()
+    }
+
+    #[test]
+    fn the_first_offer_is_the_host_order_then_the_plan_tool() {
+        let tools = offer(&[], listed(&["b", "a", crate::plan::NAME]));
+        assert_eq!(names(&tools), ["b", "a", crate::plan::NAME]);
+        assert!(!known_tools(&tools).contains_key(crate::plan::NAME));
+    }
+
+    #[test]
+    fn a_tool_added_between_model_calls_goes_at_the_end() {
+        let before = offer(&[], listed(&["read", "grep"]));
+        let after = offer(&before, listed(&["write", "read", "grep"]));
+        assert_eq!(names(&after), ["read", "grep", crate::plan::NAME, "write"]);
+        assert!(known_tools(&after).contains_key("write"));
+    }
+
+    #[test]
+    fn an_unchanged_list_gives_identical_definitions_and_system_prompt() {
+        let before = offer(&[], listed(&["read", "grep"]));
+        let after = offer(&before, listed(&["grep", "read"]));
+        assert_eq!(format!("{before:?}"), format!("{after:?}"));
+        assert_eq!(system_prompt(Some("i"), None, &before), system_prompt(Some("i"), None, &after));
+    }
+
+    #[test]
+    fn a_removed_tool_drops_out_and_is_no_longer_known() {
+        let before = offer(&[], listed(&["read", "gone", "grep"]));
+        let after = offer(&before, listed(&["read", "grep"]));
+        assert_eq!(names(&after), ["read", "grep", crate::plan::NAME]);
+        assert!(!known_tools(&after).contains_key("gone"));
+    }
+
+    #[test]
+    fn kept_tools_keep_their_places_and_take_the_listed_definition() {
+        let before = offer(&[], vec![def("a", "old"), def("b", "b")]);
+        let after = offer(&before, vec![def("c", "c"), def("b", "b"), def("a", "new")]);
+        assert_eq!(names(&after), ["a", "b", crate::plan::NAME, "c"]);
+        assert_eq!(after[0].description, "new");
+    }
+
+    #[test]
+    fn a_writing_tool_added_mid_run_lifts_the_read_only_note() {
+        let before = offer(&[], listed(&["read"]));
+        let mut writer = def("write", "write");
+        writer.annotations.read_only = Some(false);
+        let mut now = listed(&["read"]);
+        now.push(writer);
+        let after = offer(&before, now);
+        assert!(read_only_note(&before).is_some());
+        assert!(read_only_note(&after).is_none());
+        assert_ne!(system_prompt(None, None, &before), system_prompt(None, None, &after));
+    }
 
     #[test]
     fn read_only_tools_get_the_session_note() {
