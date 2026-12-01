@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.4;
+package cosmonic:agent@0.4.5;
 
 /// The caller may change its own tool components while it runs: load one and
 /// set one aside. Unstable behind `agent-tool-loading`.
