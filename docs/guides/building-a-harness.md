@@ -203,7 +203,7 @@ You never write tool definitions for typed tools. A typed tool is a component th
 
 A built component keeps its types but not its comments, so the descriptions come from the tool's published WIT package. units-tool builds that package with `wasm-tools component wit wit --wasm -o units-wit.wasm`. The [design note](../../wit/cosmonic-agent/README.md#what-makes-a-component-a-tool) has the full rules, and [Write a typed tool](https://cosmonic.com/docs/agent-sdk/write-a-typed-tool/) walks through building one.
 
-To your harness, a typed tool and a tool provider look the same: a `tool-def` in and a `tool-response` out. You relay, and the host translates.
+The host serves `tools` to your harness. A bridge to tools defined elsewhere, such as an MCP bridge, exports `tools` itself, and the host offers its tools alongside the typed ones. To your harness they look the same: it lists `tool-def`s, sends `tool-call`s and gets `tool-response`s back. You relay, and the host translates.
 
 ### Record every call
 

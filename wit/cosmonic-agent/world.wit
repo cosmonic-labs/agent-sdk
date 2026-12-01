@@ -48,7 +48,12 @@ world agent {
     import session;
 }
 
-/// A tool's network and storage permissions belong to its provider component.
+/// Serves `tools` to an agent. A host's tool dispatcher is a tool provider,
+/// and so is a bridge to tools defined elsewhere, such as an MCP bridge. A
+/// tool you build is a typed tool instead: a component that exports its own
+/// interfaces, which a tool provider offers to the model. A tool's network
+/// and storage permissions belong to the component that serves it, the
+/// typed tool or the bridge, never to the agent.
 @since(version = 0.3.0)
 world tool-provider {
     export tools;

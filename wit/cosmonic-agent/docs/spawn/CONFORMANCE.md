@@ -300,7 +300,7 @@ An entry matched exactly is re-checked against its snapshot and current policy e
 A tool component's exports are reached only through dispatch,
 and its imports are served only by its own grants.
 Refuse a tool component the runtime would link to a sibling
-(for example a tool provider under a served-within-workload rule).
+(for example a bridge that exports `tools`, under a served-within-workload rule).
 
 ### 3.18 Diagnostics
 

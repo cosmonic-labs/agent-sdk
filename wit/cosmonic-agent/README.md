@@ -47,7 +47,8 @@ allow.
   agents while it works, see [docs/spawn](docs/spawn/README.md).
 - **Writing a tool:** read
   [What makes a component a tool](#what-makes-a-component-a-tool), then export
-  `tools` or a typed interface of your own.
+  a typed interface of your own. Export `tools` only to bridge tools defined
+  elsewhere, such as an MCP server.
 - **Implementing a host:** the `.wit` files are the contract. Read
   [Running an agent](#running-an-agent), [Session status](#session-status) and
   [Versioning](#versioning), and for the unstable discovery, loading and spawn
@@ -106,16 +107,19 @@ the original size.
 
 ### What makes a component a tool
 
-A component becomes a tool in one of two ways.
+A component becomes a tool by exporting its own interface: it is a **typed
+tool**. It exports nothing from `cosmonic:agent`. For example, a `github`
+package might have `pulls` and `issues` interfaces. A host that serves `tools`
+offers its functions to the agent and translates between JSON and the WIT
+types. The same component can be imported directly by code that wants the
+real types, with no JSON at all.
 
-1. **A tool provider** exports `cosmonic:agent/tools` (the `tool-provider`
-   world). It lists its own definitions and parses JSON itself. An MCP bridge
-   in front of an MCP server works this way.
-2. **A typed tool** exports its own interface and nothing from
-   `cosmonic:agent`, for example a `github` package with `pulls` and `issues`
-   interfaces. A host that serves `tools` offers its functions to the agent and
-   translates between JSON and the WIT types. The same component can be
-   imported directly by code that wants the real types, with no JSON at all.
+A **tool provider** is the other side: whatever serves the `tools` interface
+an agent imports (the `tool-provider` world). Usually that is the host's tool
+dispatcher, which lists the tools the agent is offered and dispatches each
+call. A component exports `tools` itself only when it is a bridge to tools
+defined elsewhere. An MCP bridge in front of an MCP server works this way: it
+lists its own definitions and parses JSON itself.
 
 A typed tool is not marked as a tool in its WIT. Which components a session
 offers as tools is the host's decision, from its catalog, so any component

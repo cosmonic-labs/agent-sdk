@@ -34,7 +34,7 @@ and [CONFORMANCE.md](CONFORMANCE.md) says what a host and an implementer must do
 | Term | Meaning |
 | --- | --- |
 | Tool | One function the model can call, such as `read_file`. |
-| Tool component | One component, with its own grants, that offers tools: a tool provider (exports `cosmonic:agent/tools`) or a typed tool (exports its own interfaces). |
+| Tool component | One component, with its own grants, that offers tools: a typed tool (exports its own interfaces), or a bridge that exports `cosmonic:agent/tools`, such as an MCP bridge. |
 | Session | The conversation that persists across runs, identified by a session id. |
 | Run | One call of `run` on a session, from an incoming message to an outcome, with any number of model and tool calls between. A parent names each run it sends with a run id. |
 | Child | A session another session spawned, running in its own workload and inheriting nothing. |
