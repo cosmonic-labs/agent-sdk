@@ -71,9 +71,10 @@ interface session-status-types {
         /// A run is in progress, with the `run-id` its driver gave it, or
         /// `none` when the implementer withholds the id from this caller.
         /// It starts when the implementer accepts the run, so a `run` call
-        /// refused with a `start-error` never shows here. A run that waits
-        /// on a person is still `running`, and so is a cancelled run that
-        /// has not yet stopped, as `run` stays `busy` until it has.
+        /// refused with a `start-error` never shows here. A run waiting on
+        /// a grantor, or on the person's answer, is still `running`, and so
+        /// is a cancelled run that has not yet stopped, as `run` stays
+        /// `busy` until it has.
         running(option<string>),
         /// A compaction the driver asked for through `compact` is in
         /// progress. One the agent starts during a run is part of `running`.
@@ -158,7 +159,8 @@ interface session-status-types {
         activity-since: option<instant>,
         /// Set while the implementer holds something for a person, whether
         /// or not a run is in progress. Time held during a run counts toward
-        /// that run's `run-options.max-duration`.
+        /// that run's `run-options.max-duration`. A hold that policy or an
+        /// auditor decides does not set it.
         needs-input: option<hold>,
         /// The most recent run that ended. Stays set while a later run is
         /// in progress, and changes only when a run ends or when the driver

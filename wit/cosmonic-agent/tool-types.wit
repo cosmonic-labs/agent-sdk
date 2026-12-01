@@ -82,7 +82,7 @@ interface tool-types {
         invalid-arguments(string),
         /// Provider unavailable before execution could start.
         upstream(string),
-        /// A person or policy refused execution.
+        /// A grantor (a person, policy, or an auditor) refused execution.
         denied(string),
         cancelled,
         timed-out,
@@ -115,7 +115,8 @@ interface tool-types {
     variant list-error {
         /// The tools cannot be described now. Retry may succeed.
         unavailable(string),
-        /// A person or policy refused to list tools to this caller.
+        /// A grantor (a person, policy, or an auditor) refused to list tools
+        /// to this caller.
         denied(string),
         /// Diagnostic detail; never parse it.
         other(string),

@@ -17,8 +17,8 @@ interface tool-discovery {
     use tool-component-types.{catalog-name, tool-component-state};
 
     /// Whether loading an offer would wait on a grantor, as `tool-loading`
-    /// would decide it for this caller now. It can change: a person may
-    /// approve or remove an entry, and policy may change.
+    /// would decide it for this caller now. It can change: a grantor may
+    /// approve an entry, an entry may be removed, and policy may change.
     @unstable(feature = agent-tool-loading)
     variant ceiling-fit {
         /// Loading it needs no grantor.

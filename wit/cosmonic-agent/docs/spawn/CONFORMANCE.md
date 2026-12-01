@@ -89,15 +89,20 @@ There is no guest-side policy world (see [RATIONALE 4.1](RATIONALE.md#41-virtual
 ### 2.6 Who decides
 
 A grantor is a person, policy a person wrote, or an auditor.
-An auditor is a decision service the host installs by policy to approve or refuse requests and release outcomes.
+An auditor is a decision service the host installs by policy to approve or refuse requests, remove approvals (2.7) and release outcomes.
 It is never a session in the requesting tree, holds no reach of its own in that tree,
 and treats every field of a request, snapshot and outcome it reads as untrusted input.
 A spawned agent never holds approval authority.
 
 ### 2.7 Removing an approval
 
-Only a person removes a session ceiling entry (4.2), in the host's UI.
-The UI lists every entry, bound or not.
+A session ceiling entry (4.2) is removed by a person in the host's UI,
+or by policy or an auditor the host installed (2.5, 2.6).
+No session in the requesting tree removes an entry, and no interface a guest imports does.
+Policy or an auditor that removes one treats everything the tree supplied as untrusted input.
+A session can still influence an auditor into removing an entry.
+That only narrows reach and starts a cooldown, so at worst it is a denial of service inside the tree.
+The host's UI lists every entry, bound or not, so a person can remove any of them.
 
 ### 2.8 Discovery adapter
 
@@ -383,7 +388,7 @@ A cooldown a descendant meets says only `denied`, never whose refusal it was.
 Pending approvals are capped per caller, per child subtree and per tree,
 with one place kept for the root.
 Prompts are rate-limited per subtree whatever they ask,
-so varying one host cannot flood the person.
+so varying one host cannot flood a grantor.
 
 ### 4.8 Grantor summaries
 
@@ -445,10 +450,10 @@ and retire the old revision when the run ends.
 An implementer that cannot do this reports `next-run`.
 Before publishing, check the tool component's entry or admission still stands.
 
-### 6.3 No blocking on a person
+### 6.3 No blocking on a grantor
 
 `load` resolves at `offered`, `next-run`, `awaiting-approval` or an error,
-so a call never blocks on a person.
+so a call never blocks on a grantor of any kind.
 Nothing signals the caller when a grantor decides.
 A caller learns the decision by calling `load` again or reading `list-loaded`, typically in a later run;
 a repeat `load` of a request that is still waiting returns `awaiting-approval` at once.
@@ -518,7 +523,7 @@ and one that could serve only the next run keeps that restriction while set asid
 | `denied` or `failed` | `load` | as a new load (a refusal's cooldown still applies) |
 | `denied` or `failed` | `set-aside` | not held |
 | `denied` | the cooldown ends | stays `denied` until `load` or `set-aside` |
-| any | the person removes its entry (2.7, 4.4) | not held; a later `load` asks again |
+| any | its entry is removed (2.7, 4.4) | not held; a later `load` answers `denied` during the cooldown (4.6), then asks again |
 | any | it no longer fits its ancestors' current reach or policy (7.11) | not held, within the revocation bound; a later `load` is decided again |
 
 `set-aside` on a `loading` tool component answers `loading`;
@@ -1140,7 +1145,7 @@ a later grant does not admit it, and its waiting run does not start.
 
 Approve a load.
 Set it aside and load again: `offered` with no prompt.
-Have the person remove it: the next load waits on a grantor.
+Remove its entry (2.7): a matching load answers `denied` during the cooldown (4.6), and after it waits on a grantor.
 Remove it during its rollout: the rollout is not published.
 Rebind its volume or publish a new digest: it waits again.
 

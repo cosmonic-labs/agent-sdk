@@ -10,14 +10,17 @@ package cosmonic:agent@0.4.4;
 /// and exists only where the caller holds this power.
 ///
 /// Admission. A load needs no grantor when it is within the caller's ceiling
-/// (its own reach, plus its declared tool components and those a person
-/// approved earlier in this session) and policy does not ask for one; otherwise it waits on a grantor
-/// as `awaiting-approval`. `tool-discovery` reports the same decision as an
-/// offer's `fit`. A person's approval lasts for the session: loading the
-/// identical tool component again later needs no prompt, until the person
-/// removes it. Identical means the same image digests, the same resolved
-/// reach and no more functions than were approved; offering more functions
-/// asks again. A request nobody decides expires after a while.
+/// (its own reach, plus its declared tool components and those a grantor
+/// approved earlier in this session) and policy does not ask for one;
+/// otherwise it waits on a grantor as `awaiting-approval`. A grantor is a
+/// person, policy a person wrote, or an auditor the host installs by
+/// policy; never the caller or another session in its tree.
+/// `tool-discovery` reports the same decision as an offer's `fit`. An
+/// approval lasts for the session: loading the identical tool component
+/// again later needs no new approval, until the approval is removed. Identical means
+/// the same image digests, the same resolved reach and no more functions
+/// than were approved; offering more functions asks again. A request nobody
+/// decides expires after a while.
 ///
 /// Timing. A load serves the run in progress where the implementer can: the
 /// caller's `tools.list` includes the tool component's tools once it is
@@ -29,7 +32,7 @@ package cosmonic:agent@0.4.4;
 /// once) comes from the model binding. When a load would exceed it, the
 /// implementer sets aside the least recently called tool component the
 /// agent loaded, and says which. Tool components the workload declared or a
-/// person added are never set aside automatically.
+/// grantor added are never set aside automatically.
 @unstable(feature = agent-tool-loading)
 interface tool-loading {
     @unstable(feature = agent-tool-loading)
@@ -41,9 +44,11 @@ interface tool-loading {
         /// The workload declared it. The implementer never sets it aside on
         /// its own to make room.
         workload-declared,
-        /// A person added it. The implementer never sets it aside on its own
-        /// to make room.
-        person-added,
+        /// Added to the session from outside the agent, by a person through
+        /// a host's UI or by policy a person wrote. A load the agent asked
+        /// for stays `agent-loaded` even after a grantor approves it. The
+        /// implementer never sets it aside on its own to make room.
+        grantor-added,
         /// The caller or its model loaded it. Only these are set aside
         /// automatically, and only these can be set aside by the caller.
         agent-loaded,
@@ -122,7 +127,7 @@ interface tool-loading {
     variant tool-load-error {
         /// Loading is not enabled for this caller. Permanent.
         disabled,
-        /// Policy or a person refused, a refusal's cooldown is running, or
+        /// A grantor refused, a refusal's or removal's cooldown is running, or
         /// the tool component reaches beyond what an ancestor above the
         /// caller holds.
         denied(option<string>),
@@ -149,7 +154,7 @@ interface tool-loading {
         disabled,
         /// The caller holds no tool component of that name.
         unknown,
-        /// The workload declared it or a person added it; only tool
+        /// The workload declared it or a grantor added it; only tool
         /// components the agent loaded can be set aside.
         not-agent-loaded,
         /// It is still starting. Set it aside once its `load` resolves.

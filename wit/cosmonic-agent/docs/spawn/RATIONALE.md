@@ -27,9 +27,9 @@ waits on a grantor: policy, an auditor, or a person.
 Reach is a component's grants limited to the interfaces it actually imports,
 read from the binary before it runs and shown to whoever approves it.
 
-### 1.3 One grantor and enforcer
+### 1.3 One enforcer
 
-The implementer is the only grantor and enforcer:
+The implementer is the only enforcer, and every grantor's decision takes effect through it:
 it serves every import, dispatches every tool call,
 meters every model call and holds every budget.
 
@@ -246,10 +246,14 @@ The per-run field is named `max-steps-per-run` so it cannot be read as a lifetim
 
 ### 3.14 A load approval lasts for the session
 
-A person's approval of a tool component holds until the person removes it.
+An approval of a tool component holds for the session until it is removed, whichever grantor gave it.
 Setting a tool component aside to make room in the function budget
-should not cost the person another prompt when it comes back,
-and only a person, in the host's UI, should be able to remove it.
+should not cost another approval when it comes back.
+Only the host's side should be able to remove it:
+a person in the host's UI, or policy or an auditor the host installed,
+never the tree that asked for it.
+A session can still influence an auditor into removing an entry.
+That only narrows reach and starts a cooldown, so at worst it is a denial of service inside the tree.
 
 ### 3.15 Every root is finite, and remaining budgets are coarse across subtrees
 
@@ -430,7 +434,7 @@ It would skip the output shape and size checks.
 
 ### 5.3 Conversation handoffs
 
-They change reach without the person's approval.
+They change reach without a grantor's approval.
 
 ### 5.4 Automatic restarts
 
