@@ -51,7 +51,7 @@ A world is the full list of what a component imports and exports. These are the 
 | `compactable-agent` | unstable (`agent-run`) | everything in `agent` | `run`, `compact` | A harness that also summarizes on request |
 | `run-client` | unstable (`agent-run`) | `run` | nothing | A driver, protocol adapter or test double |
 | `compact-client` | unstable (`agent-run`) | `run`, `compact` | nothing | A driver for a `compactable-agent` |
-| `tool-provider` | stable | nothing | `tools` | A tool that lists its own definitions and parses JSON itself |
+| `tool-provider` | stable | nothing | `tools` | A bridge that serves tools defined elsewhere, such as MCP tools, and parses JSON itself |
 
 The package also defines provider worlds (`inference-provider`, `inference-client`, `chat-provider`, `embeddings-provider`) for trusted components that serve models. A harness never targets them.
 
@@ -81,7 +81,7 @@ The driver is whatever calls `run`. These rules hold on every host:
 
 ### Tool calls
 
-`tools` has two functions. `list` returns `tool-def`s, and `call` takes the model's `tool-call` as it came and returns a `tool-response`. A harness imports this interface and a tool provider exports it. It is defined in [`tools.wit`](../../wit/cosmonic-agent/tools.wit), with its records in [`tool-types.wit`](../../wit/cosmonic-agent/tool-types.wit).
+`tools` has two functions. `list` returns `tool-def`s, and `call` takes the model's `tool-call` as it came and returns a `tool-response`. A harness imports this interface and a tool provider serves it: usually the host's tool dispatcher, or a bridge to tools defined elsewhere, such as an MCP bridge. It is defined in [`tools.wit`](../../wit/cosmonic-agent/tools.wit), with its records in [`tool-types.wit`](../../wit/cosmonic-agent/tool-types.wit).
 
 - **Input kinds.** A tool's input is a `tool-input`: `json-schema`, `grammar` (text a Lark or regular expression grammar constrains) or `text`. A call's arguments are a `tool-arguments`: `json` for a JSON Schema tool, and `text` for the other two, which is never parsed as JSON.
 - **Failures the model sees.** A tool that ran and failed returns `tool-response.is-error`. The model reads it as a normal result.
@@ -91,7 +91,7 @@ The driver is whatever calls `run`. These rules hold on every host:
 - **Annotations.** `tool-annotations` (`read-only`, `destructive`, `idempotent`, `open-world`) are the provider's claims, for display. They authorize nothing.
 - **Reserved names.** `find_tools` and `load_tools` are reserved for a host's own discovery tools.
 
-A typed tool exports its own WIT interface and nothing from `cosmonic:agent`. The host turns its functions into `tool-def`s and translates JSON into typed calls. The harness never sees the difference: it receives `tool-def`s and relays `tool-call`s either way.
+Typed tools are how you build a tool. A typed tool exports its own WIT interface and nothing from `cosmonic:agent`. The host turns its functions into `tool-def`s and translates JSON into typed calls. The harness never sees the difference: it receives `tool-def`s and relays `tool-call`s either way.
 
 The [design note](../../wit/cosmonic-agent/README.md#what-makes-a-component-a-tool) describes how a host builds those definitions: snake case names, record fields as arguments and doc comments as descriptions. These are translation rules, not WIT types, and a host may present a different name to the model. A harness must not hard-code tool names it did not list.
 

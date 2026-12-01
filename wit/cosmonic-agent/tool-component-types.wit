@@ -15,9 +15,10 @@ package cosmonic:agent@0.4.4;
 /// list to whoever approves it.
 ///
 /// A tool component is one component with its own grants that offers tools: a
-/// tool provider (exports `cosmonic:agent/tools`) or a typed tool (exports
-/// its own interfaces). The caller reaches it only through the implementer's
-/// dispatch, never by linking, and inherits none of its grants.
+/// typed tool (exports its own interfaces), or a bridge that exports
+/// `cosmonic:agent/tools`, such as an MCP bridge. The caller reaches it
+/// only through the implementer's dispatch, never by linking, and inherits
+/// none of its grants.
 ///
 /// Catch-alls follow two rules. A variant that names something (a state, a
 /// source, a limit) ends in `other(string)`, carrying the kebab-case name of
@@ -100,7 +101,7 @@ interface tool-component-types {
         /// tool components. Display only; never used for routing or
         /// authorization.
         name: string,
-        /// A tool provider or a typed tool.
+        /// A typed tool, or a bridge that exports `tools`.
         component: component-ref,
         /// What it may touch.
         grants: grants,
