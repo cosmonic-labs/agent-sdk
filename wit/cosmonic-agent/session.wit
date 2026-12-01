@@ -30,9 +30,10 @@ package cosmonic:agent@0.4.4;
 ///   thinking, and error. Other kinds are allowed; readers skip unknown kinds.
 /// - agent.op.v1: op, target (model or tool), name, and tool arguments as a JSON
 ///   value; a freeform tool's raw text is a JSON string. Tool ops use the tool-call id; model ops use a session-unique id.
-/// - agent.op-result.v1: op and outcome. succeeded/failed means the call returned;
-///   cancelled means it was not dispatched or a model call will repeat;
-///   unresolved means its effects are unknown.
+/// - agent.op-result.v1: op and outcome. succeeded/failed means the call returned,
+///   or failed also when a call timed out on a tool marked read-only (see
+///   tool-annotations); cancelled means it was not dispatched or a model call
+///   will repeat; unresolved means its effects are unknown.
 /// - agent.context-reset.v1: {} when unreadable saved state requires fresh context.
 /// - agent.run.v1: run, the run id, in the commit that opens a run of the
 ///   `run` interface, with the person's message; that commit's commit-id is
