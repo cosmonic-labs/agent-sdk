@@ -41,7 +41,7 @@ and [CONFORMANCE.md](CONFORMANCE.md) says what a host and an implementer must do
 | Session tree | A root session and every session spawned below it, which works like an OS process tree: each session has one parent, and its children and their descendants sit below it. |
 | Reach | What a component can actually touch: its grants, limited to the interfaces it imports. |
 | Ceiling | What a caller may add without asking anyone: its own reach plus tool components already approved for it. |
-| Grantor | Whoever may approve a request beyond a ceiling: policy, an auditor, or a person. |
+| Grantor | Whoever may approve a request beyond a ceiling: a person, policy a person wrote, or an auditor the host installs by policy. Never a session in the requesting tree. |
 | Implementer | Whatever serves these interfaces to the agent, for example a host plugin. |
 
 ## How it fits together
@@ -75,14 +75,14 @@ because reach and approval belong to the component.
 
 ### What `load` returns
 
-`load` resolves once there is something to act on, so a call never blocks on a person.
+`load` resolves once there is something to act on, so a call never blocks on a grantor.
 Nothing tells the caller when a grantor decides: it calls `load` again or reads `list-loaded`,
 usually in a later run (6.3).
 
 ```mermaid
 flowchart TD
     load["load(source)"] --> grantor{"Needs a<br>grantor?"}
-    grantor -->|"yes"| awaiting["awaiting-approval<br>finish the run, ask the person"]
+    grantor -->|"yes"| awaiting["awaiting-approval<br>finish the run, a grantor decides"]
     grantor -->|"no"| live{"Can tools change<br>during a run?"}
     live -->|"yes"| offered["offered<br>list tools again, carry on"]
     live -->|"no"| next["next-run<br>finish this run"]
@@ -203,7 +203,7 @@ match done.tool_component.state {
         // ...carry on with this run's next model call
     }
     ToolComponentState::NextRun => { /* finish this run; the tools arrive on the next */ }
-    ToolComponentState::AwaitingApproval(p) => { /* finish the run asking the person: p.summary */ }
+    ToolComponentState::AwaitingApproval(p) => { /* finish the run; say what waits: p.summary */ }
     _ => {} // `other`: a state this version does not name
 }
 // A rollout that fails or runs out of time is an error (`unavailable`).
@@ -216,9 +216,9 @@ What happens:
 - When `fit` is `within-ceiling`, the tool component loads without asking
   and serves the run in progress (6.2, 3.16).
 - Beyond it, `load` returns `awaiting-approval` at once rather than waiting (4.2).
-- A person's approval lasts for the session:
-  setting the tool component aside and loading it again needs no prompt,
-  until the person removes it (2.7, 4.2).
+- An approval lasts for the session, whichever grantor gave it:
+  setting the tool component aside and loading it again needs no new approval,
+  until the entry is removed (2.7, 4.2).
 
 ### Stay within the model's function budget
 
@@ -241,9 +241,9 @@ What happens:
   the WIT fixes no number, and 128 here is only an example (6.5).
 - When a load would go over it,
   the implementer sets aside the least recently called tool component the agent loaded,
-  never one the workload declared or a person added (6.6).
+  never one the workload declared or a grantor added (6.6).
 - A tool component in state `set-aside` keeps its approval:
-  loading it again brings it back without a prompt (`offered`, or `next-run` where only the next run can call it),
+  loading it again brings it back with no new approval (`offered`, or `next-run` where only the next run can call it),
   after the same checks, setting another aside if the budget needs room (6.10).
 
 ### Delegate a review to children

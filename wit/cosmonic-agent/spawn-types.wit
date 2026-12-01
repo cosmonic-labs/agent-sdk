@@ -131,7 +131,7 @@ interface spawn-types {
         /// failed), so the run never started. A run waiting when the caller
         /// ends a pending child fails `cancelled` instead.
         not-admitted,
-        /// A person or auditor declined to release the outcome.
+        /// A grantor declined to release the outcome.
         withheld,
         /// The machine running the child stopped or was lost before `run`
         /// returned the run's outcome; the child's `last-run` shows
@@ -237,9 +237,9 @@ interface spawn-types {
     variant run-blocked-reason {
         /// The child is waiting on a grantor before its first run.
         admission,
-        /// A tool call or load waits on a person or auditor. When a person
-        /// is asked, this is the same condition that sets `needs-input` in
-        /// the child's `live` status, seen at run level.
+        /// A tool call or load waits on a grantor. When a person is asked,
+        /// this is the same condition that sets `needs-input` in the
+        /// child's `live` status, seen at run level.
         tool-approval,
         /// Policy holds the outcome for release.
         outcome-release,

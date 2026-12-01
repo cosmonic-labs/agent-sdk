@@ -31,15 +31,16 @@ package cosmonic:agent@0.4.4;
 /// whose host binds a session per conversation may run one run in each of
 /// several sessions at once.
 ///
-/// People and approvals. An agent never receives, answers or enforces an
+/// Approvals and questions. An agent never receives, answers or enforces an
 /// approval. Approvals happen at the gates the host owns, tool dispatch and
-/// egress: a `tools.call` the host holds while it asks a person simply waits,
-/// then returns the tool's result, or `not-dispatched(denied)` when the person
+/// egress: a `tools.call` the host holds while it asks a grantor (a person,
+/// policy a person wrote, or an auditor the host installs) simply waits, then
+/// returns the tool's result, or `not-dispatched(denied)` when the grantor
 /// refuses. A question for the person is a tool the host may offer on the
 /// agent's `tools` import; when no one can answer during the run, the agent
-/// finishes `input-required`. Time spent waiting on a person counts toward
-/// `run-options.max-duration`, and a host caps each wait at what the run has
-/// left.
+/// finishes `input-required`. Time spent waiting on a grantor or on the
+/// person's answer counts toward `run-options.max-duration`, and a host caps
+/// each wait at what the run has left.
 ///
 /// Journal. A run keeps the session conventions in `session`: the agent
 /// writes the person's message and every step as `agent.step.v1` entries, and

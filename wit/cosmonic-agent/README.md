@@ -183,7 +183,7 @@ each independent of the others, so every combination is valid:
 
 | Fact | What it says |
 | --- | --- |
-| `activity` | What is in progress now: `idle`, `running` with the run's id, or `compacting` when the driver asked for a compaction. A run is `running` from when the implementer accepts it, and a run waiting on a person is still `running`. |
+| `activity` | What is in progress now: `idle`, `running` with the run's id, or `compacting` when the driver asked for a compaction. A run is `running` from when the implementer accepts it, and a run waiting on a grantor, or on the person's answer, is still `running`. |
 | `needs-input` | Set while the implementer holds something for a person, with what kind: `approval` (a tool call or outbound request waiting to be allowed), `tool-addition` (a tool waiting to be added) or `review` (a change waiting for review). It can be set with or without a run in progress. |
 | `last-run` | The most recent run that ended, and how: `replied` with its `finish`, `failed` (a run error, or the agent trapped), `interrupted` (the implementer stopped or restarted before `run` returned, other than to cancel), or `cancelled` (the implementer carried out a cancellation). It stays set while the next run is in progress. A `run` call refused with a `start-error` never started, so it leaves `last-run` alone. Only a clear by the driver or a person resets it; a clear the agent makes itself does not. |
 
