@@ -513,3 +513,23 @@ pub(crate) async fn tools_relisted(f: &Fixture) -> Result<()> {
     }
     Ok(())
 }
+
+/// The retry must use the refreshed tools for both the request and dispatch.
+pub(crate) async fn tools_after_overflow(f: &Fixture) -> Result<()> {
+    // Give Pi an earlier exchange it can summarize.
+    started(f.run("r-seed", "hello", None).await?)?;
+    let start = f.agent().chats.len();
+    f.agent().tool_changes = vec![(start + 2, vec!["shout", "echo"])];
+    let (_, outcome) = started(f.run("r-overflow", host::OVERFLOW_TOOL, None).await?)?;
+    let agent = f.agent();
+    let [refused, summary, retry, answer] = &agent.chats[start..] else {
+        bail!("expected refusal, summary, retry and answer, got {} calls", agent.chats.len() - start);
+    };
+    ensure!(!refused.tools.iter().any(|t| t == "shout"), "first offer: {:?}", refused.tools);
+    ensure!(summary.tools.is_empty(), "the summary offers no tools");
+    ensure!(retry.tools.last().is_some_and(|t| t == "shout"), "retry offer: {:?}", retry.tools);
+    ensure!(retry.defs == answer.defs, "tools changed after retry");
+    ensure!(outcome.counts.steps == 4, "model call count: {:?}", outcome.counts);
+    ensure!(reply_text(&outcome).contains("AFTER SUMMARY"), "new tool was not executed: {:?}", outcome.reply);
+    Ok(())
+}

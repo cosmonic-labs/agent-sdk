@@ -551,6 +551,14 @@ pub fn summary_request(messages: &[Message]) -> Option<usize> {
 /// A focus that makes the scripted model refuse to summarize.
 pub const REFUSE_SUMMARY: &str = "refuse the summary";
 
+/// The person's message that opens a run whose tools change between model
+/// calls (with `Agent::tool_changes`): the model calls `echo`, then `shout`,
+/// then `explode`, then `echo` again before answering.
+pub const RELIST: &str = "relist";
+
+/// Ask for a tool that becomes available during the overflow summary.
+pub const OVERFLOW_TOOL: &str = "overflow then call shout";
+
 /// The scripted model. Decides from the last message:
 /// - a tool result: report it back as text;
 /// - the compaction prompt: a summary;
@@ -560,11 +568,6 @@ pub const REFUSE_SUMMARY: &str = "refuse the summary";
 /// - "plan": a call to the agent's own `update_plan`;
 /// - "patch": a call to the freeform `patch` tool with raw patch text;
 /// - anything else: a two-chunk text reply.
-/// The person's message that opens a run whose tools change between model
-/// calls (with `Agent::tool_changes`): the model calls `echo`, then `shout`,
-/// then `explode`, then `echo` again before answering.
-pub const RELIST: &str = "relist";
-
 fn script(messages: &[Message]) -> Script {
     if let Some(reply) = relist_script(messages) {
         return reply;
@@ -657,6 +660,9 @@ fn script(messages: &[Message]) -> Script {
             context_length: Some(100),
             detail: "scripted overflow".into(),
         }));
+    }
+    if messages.iter().any(|m| user_text(m).as_deref() == Some(OVERFLOW_TOOL)) {
+        return tool_reply("shout", types::ToolArguments::Json(serde_json::json!({"text": "after summary"}).to_string()));
     }
     let reply = format!("Reply to: {text}");
     let (a, b) = reply.split_at(reply.len() / 2);

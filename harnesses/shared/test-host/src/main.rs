@@ -38,22 +38,20 @@ async fn main() -> Result<()> {
             t.case("pre-turn compaction at 90% of the window", compaction(&f)).await;
             t.case("a schema is sent as the response format and checked", structured_output(&f)).await;
             t.case("a requested summary leaves the person's messages, then the summary", requested_history(&f)).await;
-            let unknown = Fixture::new(&path)?;
-            t.case("an unknown tool outcome ends the run, and nothing is called again", agents::unknown_outcome_stops(&unknown)).await;
-            let relist = Fixture::new(&path)?;
-            t.case("tools are listed again before each model call, in a stable order", agents::tools_relisted(&relist)).await;
         }
         "pi" => {
             contract_suite(&mut t, &contract, Covers::BeforeLatestExchange).await;
             t.case("past 90% of the window a run compacts and streams compacted", agents::auto_threshold(&contract)).await;
             t.case("one exchange has nothing to summarize: done, silent", agents::requested_after_one_exchange(&f)).await;
-            let unknown = Fixture::new(&path)?;
-            t.case("an unknown tool outcome ends the run, and nothing is called again", agents::unknown_outcome_stops(&unknown)).await;
-            let relist = Fixture::new(&path)?;
-            t.case("tools are listed again before each model call, in a stable order", agents::tools_relisted(&relist)).await;
         }
         other => bail!("no suite for {other}; {usage}"),
     }
+    let unknown = Fixture::new(&path)?;
+    t.case("an unknown tool outcome ends the run, and nothing is called again", agents::unknown_outcome_stops(&unknown)).await;
+    let relist = Fixture::new(&path)?;
+    t.case("tools are listed again before each model call, in a stable order", agents::tools_relisted(&relist)).await;
+    let overflow = Fixture::new(&path)?;
+    t.case("an overflow retry can call a tool added during the summary", agents::tools_after_overflow(&overflow)).await;
     println!("{} passed, {} failed", t.passed, t.failed);
     ensure!(t.failed == 0, "{} case(s) failed", t.failed);
     for f in [&contract, &f] {
