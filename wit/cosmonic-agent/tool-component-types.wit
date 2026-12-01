@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.4;
+package cosmonic:agent@0.4.5;
 
 /// Types for describing a component's reach and the tool components an agent
 /// may load or hand to a child. No functions: importing it grants nothing.
