@@ -88,7 +88,7 @@ The driver is whatever calls `run`. These rules hold on every host:
 - **Failures the harness handles.** `call-error` says what is known. `not-dispatched` means this attempt had no effect. `outcome-unknown` means it may have.
 - **Listing errors.** `list` fails with `list-error` rather than returning an empty list, so "no tools" and "couldn't list" are different answers.
 - **Truncation.** The host may truncate output and append a note with the original size.
-- **Annotations.** `tool-annotations` (`read-only`, `destructive`, `idempotent`, `open-world`) are the provider's claims, for display. They authorize nothing.
+- **Annotations.** `tool-annotations` (`read-only`, `destructive`, `idempotent`, `open-world`) are the publisher's claims, unchecked unless the host checks them. They never authorize a call or a repeat. One allowance: a harness may continue a run after a timeout on a tool whose `read-only` is `true`. A host should pass `read-only` through only when it has checked it against the tool's grants.
 - **Reserved names.** `find_tools` and `load_tools` are reserved for a host's own discovery tools.
 
 Typed tools are how you build a tool. A typed tool exports its own WIT interface and nothing from `cosmonic:agent`. The host turns its functions into `tool-def`s and translates JSON into typed calls. The harness never sees the difference: it receives `tool-def`s and relays `tool-call`s either way.

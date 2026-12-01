@@ -7,9 +7,21 @@ package cosmonic:agent@0.4.4;
 interface tool-types {
     use inference-types.{json, tool-output, tool-input};
 
-    /// Provider claims for display. Host permissions enforce access; these hints
-    /// cannot authorize calls or retries.
+    /// Claims the tool's publisher makes, unchecked unless a host checks
+    /// them. Host permissions enforce access. Annotations never authorize
+    /// calls or retries: retry an unknown outcome only with the trusted
+    /// repeat detection that workload configuration enables (see `session`).
     record tool-annotations {
+        /// Whether the tool only reads. A harness may continue a run after
+        /// `outcome-unknown(timed-out)` on a tool whose `read-only` is
+        /// `some(true)`: it records the call as failed rather than
+        /// unresolved, and the model reads the timeout. The harness does not
+        /// retry the call itself. Any other unknown outcome, or a timeout
+        /// with `none` or `some(false)`, stays unresolved. A host should pass
+        /// `read-only` through only when it has checked the claim against
+        /// the tool's grants, and send `none` or `some(false)` otherwise, for
+        /// example for any tool that can write files or make network
+        /// requests: its grants cannot show that it has no effects.
         read-only: option<bool>,
         destructive: option<bool>,
         idempotent: option<bool>,

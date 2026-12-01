@@ -251,9 +251,9 @@ If the run went on, the model would read "this may not have worked" and very lik
 
 ### The read-only exception
 
-minimal-agent makes one exception. When `outcome-unknown(timed-out)` comes from a tool whose `read-only` annotation is `true`, it closes the op as `failed`, gives the model the timeout text and carries on. A missing annotation counts as not read only.
+minimal-agent makes one exception. When `outcome-unknown(timed-out)` comes from a tool whose `read-only` annotation is `true`, it closes the op as `failed`, gives the model the timeout text and carries on. A missing annotation counts as not read only. When several tools share the name, every one of them must be marked read only.
 
-This is a trade-off. The annotation is the provider's unchecked claim, so a tool wrongly marked read only could have written something the run then moves past. If you want no trade-off, fail on every unknown outcome.
+This is a trade-off. The annotation is the publisher's claim. A host should pass `read-only` through only when it has checked it against the tool's grants, but your harness cannot tell whether it did. A tool wrongly marked read only could have written something the run then moves past. If you want no trade-off, fail on every unknown outcome.
 
 ### Word the timeout
 
