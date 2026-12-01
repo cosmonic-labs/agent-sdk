@@ -23,7 +23,7 @@
  * is kept in memory between runs: the next one reads the session.
  */
 
-import type { AgentTool, PrepareNextTurnContext, StreamFn } from '@earendil-works/pi-agent-core';
+import type { AgentTool, StreamFn } from '@earendil-works/pi-agent-core';
 import type { ImageContent, SystemMessage, TextContent, UserMessage } from '@earendil-works/pi-ai';
 import type { Counts, Reply, Step, TranscriptMessage } from './types.ts';
 import type { Journal } from './session.ts';
@@ -42,7 +42,7 @@ import {
     refusal,
     startError,
 } from '../../../shared/js/run-rules.ts';
-import { agentSchema, rememberListed, toolArguments } from '../../../shared/js/tool-input.ts';
+import { agentSchema, toolArguments } from '../../../shared/js/tool-input.ts';
 import { inStableOrder } from '../../../shared/js/tool-list.ts';
 import { abortable, typeConst } from '../../../shared/js/wit.ts';
 import {
@@ -62,6 +62,7 @@ import {
 } from './compaction.ts';
 import { outcomeForToolError, stopsTheRun, toolOps } from './journal-rules.ts';
 import {
+    type ModelTool,
     MODEL,
     completeOnce,
     contextWindow,
@@ -107,17 +108,25 @@ const errorStep = (text: string, run?: string): Step => ({
 
 /* ---- tools (cosmonic:agent/tools@0.4.2) ---- */
 
+type OfferedTool = AgentTool & { definition: ModelTool };
+
 async function agentTools(
     journal: Pick<Journal, 'dispatch' | 'finish'> & {
         unresolved(reason: string): void;
     },
-): Promise<AgentTool[]> {
+): Promise<OfferedTool[]> {
     // `list` is fallible since 0.4.0: an error is thrown with its list-error.
     const defs = await listTools();
-    // Each tool's input as listed, for the model's request: Pi's own tool
-    // holds a JSON Schema only, and a freeform tool's text rides in it.
-    rememberListed(defs);
-    return defs.map((t) => ({
+    // Pi declares one tool per name. Its transcript keeps the last definition.
+    const byName = new Map(defs.map((t) => [t.name, t]));
+    return Array.from(byName.values(), (t) => ({
+        definition: {
+            name: t.name,
+            title: t.title,
+            description: t.description,
+            input: t.input,
+            outputSchema: t.outputSchema,
+        },
         name: t.name,
         label: t.title || t.name,
         description: t.description,
@@ -314,7 +323,7 @@ interface RunRequest {
 async function accept(req: RunRequest) {
     // Nothing has happened outside the session until the person's message is
     // committed, so listing tools first is safe.
-    let tools: AgentTool[] = [];
+    let tools: OfferedTool[] = [];
     let toolsError = null;
     let journalRef: Journal | null = null;
     // Set by the run once it starts: what a tool call with an unknown outcome
@@ -330,7 +339,7 @@ async function accept(req: RunRequest) {
     try {
         tools = await listTools();
     } catch (e) {
-        toolsError = `listing tools failed, so this run has none: ${describe(e)}`;
+        toolsError = `listing tools failed: ${describe(e)}`;
     }
     const system: SystemMessage = {
         role: 'system',
@@ -393,7 +402,8 @@ async function work(acc: Awaited<ReturnType<typeof accept>>, sink: Sink): Promis
         await tell(() => sink.step(step, null));
     }
 
-    const context = { messages: turn.context, tools: acc.tools };
+    const offered = acc.tools;
+    const context = { messages: turn.context, tools: offered };
     const base = context.messages.length; // where the person's message lands
     const instructions = runInstructions(acc);
     const convertToLlm = (ms: TranscriptMessage[]) => {
@@ -520,6 +530,21 @@ async function work(acc: Awaited<ReturnType<typeof accept>>, sink: Sink): Promis
         }
     };
 
+    // Pi holds this array for dispatch. Update it in place so a tool listed
+    // after compaction is executable even within the current Pi turn.
+    const refreshTools = async (): Promise<undefined> => {
+        if (failure || limit || gone) return;
+        try {
+            const ordered = inStableOrder(offered, await acc.listTools());
+            offered.length = 0;
+            for (const tool of ordered) offered.push(tool);
+        } catch (e) {
+            console.error(`listing tools again failed, so the run keeps the tools it had: ${describe(e)}`);
+        }
+        const reached = limitReached(counts, acc, now());
+        if (reached) stopAt(reached);
+    };
+
     // Near the window, summarize before the call, within the run's limits.
     // First, a run that lost the session (a commit after a lost race, which
     // lands without failing, marked the journal stale) ends superseded here:
@@ -530,6 +555,7 @@ async function work(acc: Awaited<ReturnType<typeof accept>>, sink: Sink): Promis
         if (failure || limit) {
             return view.apply(messages);
         }
+        const stepsBefore = counts.steps;
         let r;
         try {
             r = await beforeCall(messages, {
@@ -552,6 +578,9 @@ async function work(acc: Awaited<ReturnType<typeof accept>>, sink: Sink): Promis
         }
         if (r.limit && !failure) {
             stopAt(r.limit);
+        } else if (counts.steps > stepsBefore) {
+            // A threshold summary was a model call between listing and sampling.
+            await refreshTools();
         }
         return r.messages;
     };
@@ -563,7 +592,8 @@ async function work(acc: Awaited<ReturnType<typeof accept>>, sink: Sink): Promis
     // throws on the way ends the call with an error, never a hung stream.
     const streamFn: StreamFn = (model, llmContext, options) => {
         const out = createAssistantMessageEventStream();
-        pipeModelEvents(out, hostStreamFn(model, llmContext, options), {
+        const definitions = () => offered.map((tool) => tool.definition);
+        pipeModelEvents(out, hostStreamFn(model, llmContext, options, definitions()), {
             shouldRetry: () => overflowRetry && overflowed() && seen !== null && !limit,
             retry: async (ev) => {
                 if (!seen || ev.type !== 'error') return null;
@@ -588,35 +618,13 @@ async function work(acc: Awaited<ReturnType<typeof accept>>, sink: Sink): Promis
                 if (!next) {
                     return null;
                 }
-                return hostStreamFn(model, normalizeContext({ messages: convertToLlm(next) }), options);
+                await refreshTools();
+                if (limit || failure || gone) return null;
+                return hostStreamFn(model, normalizeContext({ messages: convertToLlm(next) }), options, definitions());
             },
             fail: (e) => errorEvent(`agent failed: ${describe(e)}`),
         });
         return out;
-    };
-
-    // The host may change the workload's tools while the run goes on (a tool
-    // loaded, a tool a person added or removed), so they are listed again
-    // before every model call after the first. pi-agent-core compares the new
-    // set with the tools the transcript declares and, when they differ,
-    // appends a system message that adds and removes the difference; the
-    // model's tool list is read back from those messages. The new set keeps
-    // the old order (a new tool at the end, a removed one dropped), so an
-    // unchanged list adds nothing and the model is sent the same tools. A call
-    // to a tool that has dropped out is answered by pi-agent-core as not
-    // found and never reaches the host. A listing that fails keeps the tools
-    // the run had. Must not throw.
-    const prepareNextTurn = async ({ context: current }: PrepareNextTurnContext) => {
-        if (failure || limit || gone) {
-            return undefined;
-        }
-        try {
-            const listed = await acc.listTools();
-            return { context: { ...current, tools: inStableOrder(current.tools ?? [], listed) } };
-        } catch (e) {
-            console.error(`listing tools again failed, so the run keeps the tools it had: ${describe(e)}`);
-            return undefined;
-        }
     };
 
     try {
@@ -627,7 +635,7 @@ async function work(acc: Awaited<ReturnType<typeof accept>>, sink: Sink): Promis
                 model: MODEL,
                 convertToLlm,
                 transformContext,
-                prepareNextTurn,
+                prepareNextTurn: refreshTools,
             },
             async (ev) => {
                 if (ev.type === 'message_update' && ev.assistantMessageEvent?.type === 'text_delta') {

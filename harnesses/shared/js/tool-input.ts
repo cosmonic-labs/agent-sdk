@@ -6,14 +6,8 @@
  * plain text (`tool-input`: `json-schema`, `grammar` or `text`; the last two
  * are freeform tools), and the model's call carries `json` or `text`
  * arguments to match (`tool-arguments`). Pi holds every tool's input as a JSON
- * Schema and every call's arguments as an object, so two things ride with it:
- *
- *   - the `tool-input` each listed tool came with, by name, so a model request
- *     offers each tool exactly as the host listed it, freeform and grammar
- *     included (rememberListed, offeredInput);
- *   - a freeform call's text, as the one property FREEFORM_TEXT of the agent's
- *     arguments object, unwrapped verbatim whenever the call leaves the agent
- *     (agentArguments, toolArguments).
+ * Schema and every call's arguments as an object. A freeform call carries
+ * its text in FREEFORM_TEXT until it leaves the agent.
  *
  * No host imports, so it can be tested under Node.
  */
@@ -22,21 +16,13 @@
 // Named so that no JSON tool's arguments are mistaken for it.
 export const FREEFORM_TEXT = 'x-cosmonic-freeform-text';
 
-// Each listed tool's input, by name, from the last tools.list.
+// The input of a tool as the host lists it.
 export type ToolInput =
     | { tag: 'text' }
     | { tag: 'json-schema'; val: string }
     | { tag: 'grammar'; val: { syntax: string; definition: string } };
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 type Arguments = { tag: 'text' | 'json'; val: string };
-
-let listed = new Map<string, ToolInput>();
-
-// Remember the inputs of the tools the host just listed ({name, input}),
-// replacing the last list.
-export function rememberListed(defs: { name: string; input: ToolInput }[]) {
-    listed = new Map(defs.map((d) => [d.name, d.input]));
-}
 
 // Whether a tool with this input is a freeform tool: the model writes text,
 // constrained by a grammar or not.
@@ -55,12 +41,6 @@ export function agentSchema(input?: ToolInput): object {
     } catch {
         return { type: 'object' };
     }
-}
-
-// The input to offer the model for an agent tool ({name, parameters}): as the
-// host listed it, or, for a tool the host did not list, its schema.
-export function offeredInput(tool: { name: string; parameters?: object }): ToolInput {
-    return listed.get(tool.name) ?? { tag: 'json-schema', val: JSON.stringify(tool.parameters ?? { type: 'object' }) };
 }
 
 // The model's arguments as the agent holds them: a JSON object as one (an

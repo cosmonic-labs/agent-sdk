@@ -46,5 +46,7 @@ mod events;
 mod journal;
 mod model;
 mod run;
+#[path = "../../../harnesses/shared/rust/tool_list.rs"]
+mod tool_list;
 mod tools;
 mod turn;

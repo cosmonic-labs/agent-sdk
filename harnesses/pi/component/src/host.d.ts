@@ -99,6 +99,7 @@ declare module 'cosmonic:agent/tools@0.4.2' {
             title?: string;
             description: string;
             annotations: { readOnly?: boolean };
+            outputSchema?: string;
             input:
                 | Variant<'json-schema', string>
                 | Variant<'grammar', { syntax: string; definition: string }>

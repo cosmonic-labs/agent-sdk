@@ -510,6 +510,7 @@ fn relist_script(messages: &[Message]) -> Option<Script> {
         0 => ("echo", serde_json::json!({"text": "one"})),
         1 => ("shout", serde_json::json!({"text": "two"})),
         2 => ("explode", serde_json::json!({})),
+        3 => ("echo", serde_json::json!({"text": "three"})),
         _ => {
             let reply = format!("The tools said: {}", results.join(" | "));
             return Some(Script::Reply {
@@ -561,7 +562,7 @@ pub const REFUSE_SUMMARY: &str = "refuse the summary";
 /// - anything else: a two-chunk text reply.
 /// The person's message that opens a run whose tools change between model
 /// calls (with `Agent::tool_changes`): the model calls `echo`, then `shout`,
-/// then `explode`, then answers.
+/// then `explode`, then `echo` again before answering.
 pub const RELIST: &str = "relist";
 
 fn script(messages: &[Message]) -> Script {

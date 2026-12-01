@@ -496,36 +496,11 @@ impl<S: Sink> Turn<'_, S> {
         Ok(true)
     }
 
-    /// One model call and what it produced, with the overflow retry.
-    async fn sample(&mut self) -> Result<host::Sampled, Stop> {
-        loop {
-            let prompt = self.history.for_prompt();
-            let messages = host::to_messages(&self.system, &prompt);
-            let options = host::chat_options(&self.tools, self.schema.as_deref(), self.effort, self.trace_parent.clone());
-            let overflowed = match host::sample(messages, options, &mut *self.sink).await {
-                Ok(s) => return Ok(s),
-                Err(SampleError::Refused(llm::RequestError::ContextLengthExceeded(_))) => true,
-                Err(e) => return Err(sample_failure(e)),
-            };
-            // Only reachable before any reply text: a refused request streams
-            // nothing. A generation that failed for length may already have
-            // streamed text, so it is not retried.
-            if overflowed && self.overflow_retry {
-                self.overflow_retry = false;
-                // Nothing replaced: the same call would overflow again.
-                if self.compact(Trigger::Overflow, None).await? {
-                    // The summary call took time in which the tools may
-                    // have changed, so the retry lists them again too.
-                    self.relist().await;
-                    continue;
-                }
-            }
-            return Err(Stop::Failed(Failure {
-                case: "model-refused",
-                message: "the conversation does not fit the model's context window".into(),
-                host: None,
-            }));
-        }
+    async fn sample(&mut self) -> Result<host::Sampled, SampleError> {
+        let prompt = self.history.for_prompt();
+        let messages = host::to_messages(&self.system, &prompt);
+        let options = host::chat_options(&self.tools, self.schema.as_deref(), self.effort, self.trace_parent.clone());
+        host::sample(messages, options, &mut *self.sink).await
     }
 
     /// Run the function calls of one reply, in order. Upstream runs calls to
@@ -664,8 +639,6 @@ impl<S: Sink> Turn<'_, S> {
             }
             replaced?;
         }
-        // `work` listed the tools for the first call.
-        let mut first = true;
         loop {
             if self.counts.steps >= self.limits.max_steps {
                 return Ok(Finish::MaxSteps);
@@ -673,10 +646,40 @@ impl<S: Sink> Turn<'_, S> {
             if self.past_deadline() {
                 return Ok(Finish::MaxDuration);
             }
-            if !std::mem::take(&mut first) {
-                self.relist().await;
+            if self.limits.max_total_tokens.is_some_and(|max| self.counts.total() >= max) {
+                return Ok(Finish::MaxTotalTokens);
             }
-            let sampled = self.sample().await?;
+            // Includes the first tool offer after a pre-turn or overflow summary.
+            if self.counts.steps > 0 {
+                self.relist().await;
+                if self.past_deadline() {
+                    return Ok(Finish::MaxDuration);
+                }
+            }
+            let sampled = match self.sample().await {
+                Ok(sampled) => sampled,
+                // A refused request has emitted no reply text. After compaction,
+                // retry through this loop so the limits and tool offer are fresh.
+                Err(SampleError::Refused(llm::RequestError::ContextLengthExceeded(_))) if self.overflow_retry => {
+                    self.overflow_retry = false;
+                    self.counts.steps += 1;
+                    if self.counts.steps >= self.limits.max_steps {
+                        return Ok(Finish::MaxSteps);
+                    }
+                    if self.past_deadline() {
+                        return Ok(Finish::MaxDuration);
+                    }
+                    if self.compact(Trigger::Overflow, None).await? {
+                        continue;
+                    }
+                    return Err(Stop::Failed(Failure {
+                        case: "model-refused",
+                        message: "the conversation does not fit the model's context window".into(),
+                        host: None,
+                    }));
+                }
+                Err(e) => return Err(sample_failure(e)),
+            };
             let completion = sampled.completion;
             let items = host::to_items(&completion.message);
             self.history.record_items(items.iter(), TOOL_OUTPUT_POLICY);
@@ -795,39 +798,7 @@ fn read_only_note(tools: &[tt::ToolDef]) -> Option<String> {
 fn offer(previous: &[tt::ToolDef], mut listed: Vec<tt::ToolDef>) -> Vec<tt::ToolDef> {
     listed.retain(|t| t.name != crate::plan::NAME);
     listed.push(crate::plan::tool_def());
-    in_stable_order(previous, listed)
-}
-
-/// `listed` in the order of `previous`: each tool in `previous` that is still
-/// listed keeps its place and takes its listed form, then the tools `previous`
-/// did not have follow in the order listed. Tools are matched by name and,
-/// when a name repeats, by which of that name they are.
-fn in_stable_order(previous: &[tt::ToolDef], listed: Vec<tt::ToolDef>) -> Vec<tt::ToolDef> {
-    // Each tool's name, and how many tools by that name came before it.
-    fn keys(tools: &[tt::ToolDef]) -> Vec<(&str, usize)> {
-        let mut seen = std::collections::HashMap::<&str, usize>::new();
-        tools
-            .iter()
-            .map(|t| {
-                let count = seen.entry(t.name.as_str()).or_default();
-                *count += 1;
-                (t.name.as_str(), *count)
-            })
-            .collect()
-    }
-    let listed_keys: Vec<(String, usize)> = keys(&listed).into_iter().map(|(n, c)| (n.to_string(), c)).collect();
-    let mut left: Vec<Option<tt::ToolDef>> = listed.into_iter().map(Some).collect();
-    let mut ordered = Vec::with_capacity(left.len());
-    for (name, count) in keys(previous) {
-        let kept = listed_keys
-            .iter()
-            .position(|(n, c)| n == name && *c == count)
-            .and_then(|i| left.get_mut(i))
-            .and_then(Option::take);
-        ordered.extend(kept);
-    }
-    ordered.extend(left.into_iter().flatten());
-    ordered
+    crate::tool_list::in_stable_order(previous.iter().map(|t| t.name.as_str()), listed, |t| &t.name)
 }
 
 /// How each offered tool takes its input, by name. The plan tool is
@@ -903,7 +874,7 @@ pub async fn work(sink: &mut impl Sink, req: &TurnRequest, acc: Accepted) -> End
 
     if let Some(e) = list_error {
         // A run may continue after an error step; this one continues with no tools.
-        let text = format!("Listing tools failed, so this run has none: {e}");
+        let text = format!("Listing host tools failed: {e}");
         // A failure here surfaces again at the loop's first commit or write.
         let history = turn.history.raw_items().to_vec();
         let _ = turn.journal.record(&[], &turn.known, vec![error_step(&text, run)], &history).await;

@@ -21,7 +21,7 @@ use crate::model::{
     Answer, MODEL_ALIAS, answer, describe_failed, describe_refused, options, text_of,
 };
 use crate::tools::{
-    Called, Offered, call_tool, listed_tools, offered_tools, skip_tool, stored_result, tool_calls,
+    Called, Offered, call_tool, listed_tools, skip_tool, stored_result, tool_calls,
 };
 
 /// Model calls per run when the driver sets no `max-steps`. The last one is
@@ -271,22 +271,7 @@ async fn work(events: &mut Events, req: &Request, acc: &mut Accepted) -> Result<
             e.describe()
         ))
     })?;
-    let mut offered = match offered_tools().await {
-        Ok(offered) => offered,
-        // Recorded for the person, and the run goes on without tools.
-        Err(e) => {
-            let text = format!(
-                "listing the tools failed, so this run has none: {}",
-                e.describe()
-            );
-            let error = step("error", &text, Some(run));
-            let seq = acc.journal.record(vec![entry(STEP_KIND, &error)]).await;
-            if !events.error(text, seq).await {
-                return Err(Failure::Cancelled);
-            }
-            Offered::default()
-        }
-    };
+    let mut offered = Offered::default();
     let instructions = instructions(req);
 
     // This run's messages as the model sees them, assistant messages exactly
@@ -297,6 +282,22 @@ async fn work(events: &mut Events, req: &Request, acc: &mut Accepted) -> Result<
     let mut resolved = String::new();
     let mut shortened = false;
     loop {
+        let last = counts.steps + 1 >= req.max_steps;
+        if !last && !expired(acc) {
+            match listed_tools().await {
+                Ok(listed) => offered = offered.relisted(listed),
+                Err(e) if counts.steps == 0 => {
+                    let text = format!("listing the tools failed: {}", e.describe());
+                    let error = step("error", &text, Some(run));
+                    let seq = acc.journal.record(vec![entry(STEP_KIND, &error)]).await;
+                    if !events.error(text, seq).await {
+                        return Err(Failure::Cancelled);
+                    }
+                }
+                // Keep the last successful offer if a refresh fails.
+                Err(_) => {}
+            }
+        }
         if expired(acc) {
             // Out of time before the next call: end with what there is, the
             // text of the model's last reply, if it has replied this run.
@@ -319,18 +320,6 @@ async fn work(events: &mut Events, req: &Request, acc: &mut Accepted) -> Result<
             });
         }
         counts.steps += 1;
-        let last = counts.steps >= req.max_steps;
-        // The host may change the workload's tools while the run goes on (a
-        // tool loaded, a tool a person added or removed), so they are listed
-        // again before every model call after the first. The last call
-        // offers none, so it needs no list. A listing that fails keeps the
-        // tools the run had.
-        if counts.steps > 1
-            && !last
-            && let Ok(listed) = listed_tools().await
-        {
-            offered = offered.relisted(listed);
-        }
         let mut messages = to_messages(&acc.conversation, instructions.as_deref());
         messages.extend(live.iter().cloned());
 

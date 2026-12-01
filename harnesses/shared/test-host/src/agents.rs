@@ -422,11 +422,16 @@ pub(crate) async fn requested_after_one_exchange(f: &Fixture) -> Result<()> {
 pub(crate) async fn auto_threshold(f: &Fixture) -> Result<()> {
     f.agent().context_length = Some(1200);
     let from = f.agent().entries.len();
+    let chats = f.agent().chats.len();
+    f.agent().tool_changes = vec![(chats + 1, vec!["shout", "patch", "echo", "explode"])];
     let ran = f.run("r-threshold", "past the threshold", None).await;
+    f.agent().tool_changes.clear();
     f.agent().context_length = None;
     let (events, outcome) = started(ran?)?;
     ensure!(reply_text(&outcome) == "Reply to: past the threshold", "reply: {:?}", outcome.reply);
     let agent = f.agent();
+    ensure!(agent.chats[chats].tools.is_empty(), "the summary offers no tools");
+    ensure!(agent.chats[chats + 1].tools.last().is_some_and(|name| name == "shout"), "the reply offers the tool added during compaction");
     let kinds = agent.kinds(from);
     println!("    journal: {}", kinds.join(" "));
     let at = kinds.iter().position(|k| k == "agent.compaction.v1").context("no compaction")?;
@@ -469,11 +474,16 @@ pub(crate) async fn auto_threshold(f: &Fixture) -> Result<()> {
 /// the removed tool is answered by the agent as an error and never reaches
 /// the host.
 pub(crate) async fn tools_relisted(f: &Fixture) -> Result<()> {
-    f.agent().tool_changes = vec![(1, vec!["echo", "explode", "patch", "shout"]), (2, vec!["shout", "patch", "echo"])];
+    f.agent().tool_changes = vec![
+        (1, vec!["echo", "explode", "patch", "shout"]),
+        (2, vec!["shout", "patch", "echo"]),
+        (3, vec!["echo", "shout", "patch"]),
+        (4, vec!["explode", "patch", "shout", "echo"]),
+    ];
     let (events, outcome) = started(f.run("r-relist", host::RELIST, None).await?)?;
     let agent = f.agent();
     let offered: Vec<&Vec<String>> = agent.chats.iter().map(|c| &c.tools).collect();
-    ensure!(offered.len() == 4, "{} model calls: {offered:?}", offered.len());
+    ensure!(offered.len() == 5, "{} model calls: {offered:?}", offered.len());
     ensure!(offered[0].iter().any(|n| n == "explode") && !offered[0].iter().any(|n| n == "shout"), "first call: {:?}", offered[0]);
     let mut added = offered[0].clone();
     added.push("shout".into());
@@ -481,8 +491,11 @@ pub(crate) async fn tools_relisted(f: &Fixture) -> Result<()> {
     let removed: Vec<String> = added.into_iter().filter(|n| n != "explode").collect();
     ensure!(*offered[2] == removed, "after explode was removed: {:?}, expected {removed:?}", offered[2]);
     ensure!(agent.chats[2].defs == agent.chats[3].defs, "an unchanged list was sent with different definitions");
+    let mut returned = removed;
+    returned.push("explode".into());
+    ensure!(*offered[4] == returned, "re-added tool: {:?}, expected {returned:?}", offered[4]);
     let called: Vec<&str> = agent.tool_calls.iter().map(|c| c.name.as_str()).collect();
-    ensure!(called == ["echo", "shout"], "the host was asked to run {called:?}");
+    ensure!(called == ["echo", "shout", "echo"], "the host was asked to run {called:?}");
     let refused = events.iter().find_map(|e| match e {
         RunEvent::Step(s) => match &s.content {
             StepContent::Tool(results) => results.iter().find(|r| r.call_id == "relist-3"),

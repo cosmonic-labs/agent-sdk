@@ -34,6 +34,8 @@ mod plan;
 mod requested;
 mod run;
 mod session;
+#[path = "../../../shared/rust/tool_list.rs"]
+mod tool_list;
 mod turn;
 
 use futures::lock::{Mutex, MutexGuard};

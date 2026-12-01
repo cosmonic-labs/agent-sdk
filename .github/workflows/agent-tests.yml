@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "components/minimal-agent/**"
+      - "harnesses/shared/rust/tool_list.rs"
       - ".cargo/config.toml"
       - "xtask/**"
       - "harnesses/shared/scripts/fetch-wit.mjs"
@@ -15,6 +16,7 @@ on:
   pull_request:
     paths:
       - "components/minimal-agent/**"
+      - "harnesses/shared/rust/tool_list.rs"
       - ".cargo/config.toml"
       - "xtask/**"
       - "harnesses/shared/scripts/fetch-wit.mjs"

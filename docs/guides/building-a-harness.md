@@ -175,7 +175,7 @@ Model providers cache a prompt by its prefix, and the tool definitions are part 
 - A newly listed tool goes at the end.
 - A tool that is no longer listed drops out.
 
-Match tools by name, not by position, because a host may list the same tools in a different order from one call to the next. minimal-agent does this in `in_stable_order` ([`src/tools.rs`](../../components/minimal-agent/src/tools.rs)), and the Pi harness in [`shared/js/tool-list.ts`](../../harnesses/shared/js/tool-list.ts). Anything else you build from the tool set, such as a line in the system prompt, should be rebuilt from the ordered list so that it is unchanged too. If your agent loop keeps its tools as a log of additions and removals, as Pi's does, a changed definition replays as a removal and an addition and moves to the end. Pi sends its tools in the order each was first declared, so that tool keeps its place.
+Match tools by name because a host may reorder its list between calls. Build the model request and any tool-dependent system instructions from that ordered offer. If a tool disappears for one call and returns later, append it as a new tool. Both Rust harnesses use the [shared ordering function](../../harnesses/shared/rust/tool_list.rs). Pi gives its [ordered list](../../harnesses/shared/js/tool-list.ts) to both the model and the dispatch loop.
 
 ### Handle a tool that is no longer listed
 
