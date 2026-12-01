@@ -3,8 +3,10 @@ package cosmonic:agent@0.4.5;
 /// Listing and calling tools. An agent imports this interface and a tool
 /// provider serves it: usually a host's tool dispatcher, which lists and
 /// dispatches across every tool the agent is offered, or a bridge to tools
-/// defined elsewhere, such as an MCP bridge. A bridge can also be composed
-/// directly with an agent, with no host between.
+/// defined elsewhere, such as an MCP bridge. A bridge composed directly into
+/// an agent is part of that agent: it runs on the agent's grants, and a
+/// host's approvals and audit do not see it. A host that offers tool
+/// components dispatches to them and never links them (see CONFORMANCE 3.17).
 @since(version = 0.4.0)
 interface tools {
     use inference-types.{tool-call};
