@@ -22,18 +22,22 @@ import type {
     Model,
     SimpleStreamOptions,
     TextContent,
-    Tool,
     ToolCall,
     TranscriptContext,
 } from '@earendil-works/pi-ai';
+import type { list } from 'cosmonic:agent/tools@0.4.2';
 import type { Reply, TranscriptMessage } from './types.ts';
 import { dispose, typeConst } from '../../../shared/js/wit.ts';
-import { createAssistantMessageEventStream, getCurrentTools, getDeclaredTools } from '@earendil-works/pi-ai';
+import { createAssistantMessageEventStream } from '@earendil-works/pi-ai';
 import { chat } from 'cosmonic:agent/chat@0.4.2';
 import { describe as describeModel, open } from 'cosmonic:agent/models@0.4.2';
 
-import { agentArguments, offeredInput, toolArguments } from '../../../shared/js/tool-input.ts';
-import { inDeclaredOrder } from '../../../shared/js/tool-list.ts';
+import { agentArguments, toolArguments } from '../../../shared/js/tool-input.ts';
+
+export type ModelTool = Pick<
+    Awaited<ReturnType<typeof list>>[number],
+    'name' | 'title' | 'description' | 'input' | 'outputSchema'
+>;
 
 export const MODEL: Model<Api> = {
     id: 'default',
@@ -248,7 +252,7 @@ export function toWitMessage(m: TranscriptMessage): HostMessage | null {
     }
 }
 
-function chatOptions(tools: Tool[], options?: SimpleStreamOptions) {
+function chatOptions(tools: ModelTool[], options?: SimpleStreamOptions) {
     return {
         maxTokens: options?.maxTokens,
         temperature: options?.temperature,
@@ -265,14 +269,7 @@ function chatOptions(tools: Tool[], options?: SimpleStreamOptions) {
         responseFormat: { tag: 'text' },
         parallelToolCalls: undefined,
         meta: { traceParent, deadlineMs: undefined, cacheKey: undefined, labels: [], cachePoints: [] },
-        tools: tools.map((t) => ({
-            name: t.name,
-            title: undefined,
-            description: t.description,
-            // As the host listed it: a freeform tool stays freeform.
-            input: offeredInput(t),
-            outputSchema: undefined,
-        })),
+        tools,
         toolChoice: tools.length ? { tag: 'auto' } : undefined,
         thinking: undefined,
         effort: undefined,
@@ -365,6 +362,7 @@ export function hostStreamFn(
     _model: Model<Api>,
     context: Pick<TranscriptContext, 'messages'>,
     options?: SimpleStreamOptions,
+    tools: ModelTool[] = [],
 ) {
     const out = createAssistantMessageEventStream();
     (async () => {
@@ -396,9 +394,6 @@ export function hostStreamFn(
             // Host-resolved alias: the agent never lists models or picks one.
             model = await open(MODEL.id);
             stage = 'chat';
-            // In the order each tool was first declared, so a tool whose
-            // definition changed mid-run keeps its place (shared/js/tool-list.ts).
-            const tools = inDeclaredOrder(getCurrentTools(context.messages), getDeclaredTools(context.messages));
             const messages = context.messages.map(toWitMessage).filter((m) => m !== null);
             [chunks, outcome] = await startChat(model, messages, chatOptions(tools, options));
             stage = 'generation';

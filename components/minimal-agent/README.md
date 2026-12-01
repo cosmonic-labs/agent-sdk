@@ -22,7 +22,35 @@ It exports one interface, `cosmonic:agent/run@0.4.2`: a message in, a stream of 
 
 ## How it works
 
-Each run reads the stored conversation from the session, opens the model, and loops: list the tools, call the model, run any tool calls it asks for, send the results back. Listing before every model call means a tool the host loads, or a person adds, during the run is offered on the next call. Tools keep their order from one call to the next, with new ones at the end, so an unchanged list sends the model the same definitions. It stops when the model answers, or after eight model calls unless the driver sets another limit (at most 64). Every model call and tool call is written to the session journal before and after it happens, so the next run continues the conversation even on a fresh instance after a restart, and a tool call cut off by a restart is never repeated. A tool call whose outcome is unknown ends the run as failed (with one exception, below): the run makes no further calls and does not save the conversation past it. A tool call that reaches its time limit (`timed-out`, which carries no text) gets advice to ask for less in one call rather than repeat it. When it never started (`not-dispatched`), the model reads that it had no effect, with the advice, and the run goes on. When no result came back (`outcome-unknown`), the text says it may have done some or all of its work, with the same advice. If the tool's `read-only` annotation is `true`, the run takes the provider at its word that the call changed nothing: the call is closed as failed, the model reads the text, and the run goes on. The annotation is the provider's claim, not something the host checks, so a tool that is wrongly marked read only could have written something the run then moves past. Otherwise, including when the annotation is missing, the run fails as above and the person reads the text. Other harnesses can reuse the wording in `tool_timed_out` ([`src/describe.rs`](src/describe.rs)). Start reading at [`src/turn.rs`](src/turn.rs).
+1. Read the stored conversation from the session and open the model named `default`.
+2. List the tools before each model call that offers them. Tools that are still available keep
+   their places and take their latest definitions. Removed tools drop out and new tools go at
+   the end in the order the host lists them. If only the host's order changes, the model sees
+   identical definitions.
+3. Call the model with the conversation and the available tools. If it asks for tools, run the
+   calls, add their results to the conversation, and repeat from step 2.
+4. Return the model's answer. The default limit is eight model calls, and the driver can set
+   a limit of up to 64. The final allowed call offers no tools so the model can answer.
+
+The harness journals each model and tool call before and after it runs. A fresh instance can
+continue the stored conversation after a restart. If a restart interrupts a tool call, the
+harness never repeats it. See [the turn loop](src/turn.rs).
+
+### Tool timeouts and unknown outcomes
+
+A timeout carries no result text. The harness explains what happened and advises asking for
+less work in one call. Other harnesses can reuse [the timeout wording](src/describe.rs).
+
+- **`not-dispatched`** means the call never started. The model learns that the call had no
+  effect, and the run continues.
+- **`outcome-unknown`** means the tool may have done some or all of its work. If the provider
+  marked the tool `read-only: true`, the harness records the timed-out call as failed, gives
+  the model the explanation, and continues. The host does not verify this annotation. If the provider
+  mislabels a tool, the run can continue past a write.
+
+For any other unknown outcome, including a timeout with a missing or false `read-only`
+annotation, the run fails and the person sees the error. The harness makes no further calls
+and saves no conversation past the unresolved call.
 
 To stay minimal it keeps no working plan, never summarizes old context (it drops the oldest half when the model's context is full), and never asks the person a question.
 

@@ -205,7 +205,10 @@ pub(crate) async fn compaction(f: &Fixture) -> Result<()> {
     f.agent().context_length = Some(400);
     let from = f.agent().entries.len();
     let chats = f.agent().chats.len();
-    let (events, outcome) = started(f.run("r5", "after compaction", None).await?)?;
+    f.agent().tool_changes = vec![(chats + 1, vec!["echo", "explode", "patch", "shout"])];
+    let ran = f.run("r5", "after compaction", None).await;
+    f.agent().tool_changes.clear();
+    let (events, outcome) = started(ran?)?;
     let agent = f.agent();
     ensure!(outcome.counts.steps == 2, "one compaction call and one reply: {:?}", outcome.counts);
     // The summary call sits between its op and op-result, and its result
@@ -223,6 +226,7 @@ pub(crate) async fn compaction(f: &Fixture) -> Result<()> {
     let person = agent.entries[from].seq;
     let compaction_request = &agent.chats[chats];
     ensure!(compaction_request.tools.is_empty(), "compaction offers no tools");
+    ensure!(agent.chats[chats + 1].tools.last().is_some_and(|name| name == "shout"), "the reply offers the tool added during compaction");
     ensure!(
         compaction_request.messages.last().and_then(host::user_text).is_some_and(|t| t.contains(host::SUMMARIZATION_MARKER)),
         "the compaction prompt is last"

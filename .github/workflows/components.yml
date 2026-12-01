@@ -17,6 +17,7 @@ on:
     tags: ["*-v*"]
     paths:
       - "components/minimal-agent/**"
+      - "harnesses/shared/rust/tool_list.rs"
       - "wit/wkg-registries.toml"
       - ".github/workflows/components.yml"
       # The registry map every build's WIT fetch reads (cosmonic:* from ghcr.io).
@@ -31,6 +32,7 @@ on:
   pull_request:
     paths:
       - "components/minimal-agent/**"
+      - "harnesses/shared/rust/tool_list.rs"
       - "wit/wkg-registries.toml"
       - ".github/workflows/components.yml"
       # The registry map every build's WIT fetch reads (cosmonic:* from ghcr.io).

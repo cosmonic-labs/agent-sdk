@@ -10,8 +10,6 @@ import {
     FREEFORM_TEXT,
     agentArguments,
     agentSchema,
-    offeredInput,
-    rememberListed,
     toolArguments,
 } from '../../../shared/js/tool-input.ts';
 import {
@@ -119,27 +117,16 @@ test('tool arguments pass through as the model wrote them', () => {
     assert.deepEqual(agentArguments({ tag: 'json', val: 'not json' }), {});
 });
 
-test('listed tools are offered as listed, freeform included', () => {
+test('Pi validates JSON and freeform arguments with the corresponding schemas', () => {
     const freeform = { tag: 'grammar', val: { syntax: 'lark', definition: 'start: /.+/' } } as const;
     const text = { tag: 'text' } as const;
     const schema = { tag: 'json-schema', val: '{ "type": "object" }' } as const;
-    rememberListed([
-        { name: 'apply_patch', input: freeform },
-        { name: 'note', input: text },
-        { name: 'search', input: schema },
-    ]);
-    assert.deepEqual(offeredInput({ name: 'apply_patch', parameters: agentSchema(freeform) }), freeform);
-    assert.deepEqual(offeredInput({ name: 'note', parameters: agentSchema(text) }), text);
     assert.deepEqual(agentSchema(text), {
         type: 'object',
         properties: { [FREEFORM_TEXT]: { type: 'string' } },
         required: [FREEFORM_TEXT],
     });
-    assert.deepEqual(offeredInput({ name: 'search', parameters: agentSchema(schema) }), schema);
-    assert.deepEqual(offeredInput({ name: 'own', parameters: { type: 'object' } }), {
-        tag: 'json-schema',
-        val: '{"type":"object"}',
-    });
+    assert.deepEqual(agentSchema(schema), { type: 'object' });
     assert.deepEqual(agentSchema(freeform), agentSchema(text));
 });
 

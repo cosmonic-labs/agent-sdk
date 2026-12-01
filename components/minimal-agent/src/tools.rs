@@ -13,6 +13,8 @@ use crate::journal::{
     Journal, OP_KIND, OP_RESULT_KIND, Op, OpResult, STEP_KIND, Step, arguments_value, entry,
 };
 
+use crate::tool_list::in_stable_order;
+
 /// What the host offers: the tools as the model sees them, and what each
 /// one's provider says about being read only.
 #[derive(Default)]
@@ -37,9 +39,9 @@ impl Offered {
     /// So a list that has not changed gives the model the same definitions,
     /// byte for byte, and the prompt prefix a provider cached for them still
     /// matches.
-    pub(crate) fn relisted(self, listed: Vec<Listed>) -> Self {
-        let previous: Vec<Listed> = self.defs.into_iter().zip(self.read_only).collect();
-        Self::new(in_stable_order(&previous, listed, |(def, _)| &def.name))
+    pub(crate) fn relisted(&self, listed: Vec<Listed>) -> Self {
+        let previous = self.defs.iter().map(|def| def.name.as_str());
+        Self::new(in_stable_order(previous, listed, |(def, _)| &def.name))
     }
 
     /// The `read-only` annotation of the tool by this name: `Some(true)` only
@@ -59,50 +61,6 @@ impl Offered {
             (all, _) => all,
         })
     }
-}
-
-/// `listed` in the order of `previous`: each tool in `previous` that is
-/// still listed keeps its place and takes its listed form, then the tools
-/// `previous` did not have follow in the order listed. Tools are matched by
-/// name and, when a name repeats, by which of that name they are.
-pub(crate) fn in_stable_order<T>(
-    previous: &[T],
-    listed: Vec<T>,
-    name: impl Fn(&T) -> &str,
-) -> Vec<T> {
-    // Each tool's name, and how many tools by that name came before it.
-    fn keys<T>(items: &[T], name: &impl Fn(&T) -> &str) -> Vec<(String, usize)> {
-        let mut seen = std::collections::HashMap::<&str, usize>::new();
-        items
-            .iter()
-            .map(|item| {
-                let n = name(item);
-                let count = seen.entry(n).or_default();
-                *count += 1;
-                (n.to_string(), *count)
-            })
-            .collect()
-    }
-    let listed_keys = keys(&listed, &name);
-    let mut left: Vec<Option<T>> = listed.into_iter().map(Some).collect();
-    let mut ordered = Vec::with_capacity(left.len());
-    for key in keys(previous, &name) {
-        let kept = listed_keys
-            .iter()
-            .position(|k| *k == key)
-            .and_then(|i| left.get_mut(i))
-            .and_then(Option::take);
-        ordered.extend(kept);
-    }
-    ordered.extend(left.into_iter().flatten());
-    ordered
-}
-
-/// What the host offers, described to the model as the provider describes
-/// it. Empty when the workload grants no tools; an error when listing failed,
-/// which the run records before it carries on without tools.
-pub(crate) async fn offered_tools() -> Result<Offered, ListError> {
-    listed_tools().await.map(Offered::new)
 }
 
 /// The tools the host lists now, in its order.
@@ -422,7 +380,7 @@ mod tests {
     #[test]
     fn tools_sharing_a_name_are_matched_in_turn() {
         let order = in_stable_order(
-            &[("x", 1), ("y", 2), ("x", 3)],
+            ["x", "y", "x"].into_iter(),
             vec![("y", 2), ("x", 1), ("x", 3), ("x", 4)],
             |t| t.0,
         );
