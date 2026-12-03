@@ -84,9 +84,10 @@ pub struct Agent {
     /// What `models.describe` reports the model takes as a response format;
     /// none means unknown.
     pub response_formats: Option<types::ResponseFormats>,
-    /// Refuse a JSON Schema response format with `invalid-options`, as a
-    /// provider does when it cannot enforce the schema.
-    pub refuse_json_schema: bool,
+    /// Refuse a JSON Schema response format whose schema contains this text
+    /// (any, when empty) with `invalid-options`, as a provider does when it
+    /// cannot enforce the schema.
+    pub refuse_schema_with: Option<&'static str>,
     /// The journal's length each time the driver read a `plan` event.
     pub plan_events_at: Vec<usize>,
     /// How long each model call takes to complete, so a call can still be
@@ -724,7 +725,7 @@ impl<T: Send> chat::HostWithStore<T> for HasSelf<State> {
                 inputs: options.tools.iter().map(|t| t.input.clone()).collect(),
                 response_format: options.response_format.clone(),
             });
-            if agent.refuse_json_schema && matches!(options.response_format, types::ResponseFormat::JsonSchema(_)) {
+            if matches!((&options.response_format, agent.refuse_schema_with), (types::ResponseFormat::JsonSchema(schema), Some(with)) if schema.contains(with)) {
                 return Ok(Err(RequestError::InvalidOptions("scripted: this schema cannot be enforced".into())));
             }
             let stall = std::mem::take(&mut agent.stall_model);

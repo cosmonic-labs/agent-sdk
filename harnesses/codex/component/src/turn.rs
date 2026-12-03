@@ -45,7 +45,7 @@ use crate::codex::models::{content_text, ContentItem, ResponseItem};
 use crate::codex::{BASE_INSTRUCTIONS, TOOL_OUTPUT_POLICY};
 use crate::host::{self, Deltas, SampleError};
 use crate::session::{self, Compacted, Conversation, Input, Journal, KnownTools, Outcome, TurnError};
-use crate::structured::{instruction, minified, structured};
+use crate::structured::{instruction, minified, structured, without_limits};
 
 /// Where a run's progress goes. Every method returns false once the reader
 /// has gone away, which stops the run.
@@ -374,6 +374,9 @@ struct Turn<'a, S: Sink> {
     /// The provider takes the schema as the response format, so the system
     /// prompt does not repeat it.
     native: bool,
+    /// The schema without its size and range keywords, once the provider
+    /// refused the full one.
+    limits_dropped: Option<String>,
     effort: Option<llm::Effort>,
     trace_parent: Option<String>,
     limits: Limits,
@@ -434,7 +437,10 @@ impl<S: Sink> Turn<'_, S> {
         let unchanged: Conversation = self.history.raw_items().iter().cloned().chain(held.clone()).collect();
         let op = format!("compact-{}", session::commit_id());
         self.journal.begin_model_op(&op, "compaction").await?;
-        let completion = match summary_call(&self.system, &self.history, self.effort, self.trace_parent.clone(), None).await {
+        // The summary is not the run's answer: its instructions carry neither
+        // the schema nor the line about the response format.
+        let system = system_prompt(self.instructions.as_deref(), None, false, &self.tools);
+        let completion = match summary_call(&system, &self.history, self.effort, self.trace_parent.clone(), None).await {
             Ok(c) => c,
             Err(e) => {
                 // The call failed: its op closes as failed, then the run
@@ -504,16 +510,29 @@ impl<S: Sink> Turn<'_, S> {
         loop {
             let prompt = self.history.for_prompt();
             let messages = host::to_messages(&self.system, &prompt);
-            let format = self.schema.as_deref().filter(|_| self.native).map(minified);
+            let format = self.schema.as_deref().filter(|_| self.native).map(|s| match &self.limits_dropped {
+                Some(fewer) => fewer.clone(),
+                None => minified(s),
+            });
             let options = host::chat_options(&self.tools, format.as_deref(), self.effort, self.trace_parent.clone());
             match host::sample(messages, options, &mut *self.sink).await {
-                // The provider cannot enforce the schema as a response format:
-                // the system prompt carries it for the rest of the run, and the
-                // call is made again. The schema is never cut down to fit.
+                // The provider cannot enforce the schema as a response format.
+                // First try once more without its size and range keywords, a
+                // decision of this harness's own; then the system prompt
+                // carries the schema for the rest of the run. The driver checks
+                // the full schema either way.
                 Err(SampleError::Refused(llm::RequestError::InvalidOptions(why))) if self.native => {
-                    eprintln!("codex-agent: the schema is not usable as the response format ({why}); the system prompt carries it instead");
-                    self.native = false;
-                    self.system = system_prompt(self.instructions.as_deref(), self.schema.as_deref(), false, &self.tools);
+                    match self.schema.as_deref().and_then(without_limits) {
+                        Some(fewer) if self.limits_dropped.is_none() => {
+                            eprintln!("codex-agent: the schema is not usable as the response format ({why}); trying it without size and range limits");
+                            self.limits_dropped = Some(fewer);
+                        }
+                        _ => {
+                            eprintln!("codex-agent: the schema is not usable as the response format ({why}); the system prompt carries it instead");
+                            self.native = false;
+                            self.system = system_prompt(self.instructions.as_deref(), self.schema.as_deref(), false, &self.tools);
+                        }
+                    }
                 }
                 sampled => return sampled,
             }
@@ -861,6 +880,7 @@ pub async fn work(sink: &mut impl Sink, req: &TurnRequest, acc: Accepted) -> End
         instructions: req.instructions.clone(),
         schema: req.schema.clone(),
         native,
+        limits_dropped: None,
         effort: req.effort,
         trace_parent: req.trace_parent.clone(),
         limits: Limits { max_steps: req.max_steps, max_total_tokens: req.max_total_tokens, deadline },
