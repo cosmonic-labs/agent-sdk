@@ -143,6 +143,18 @@ Follow these rules on every call:
 - **Pass the run's settings on.** Put the run's `effort` and `trace-parent` in `chat-options`.
 - **Record the call.** Commit `agent.op.v1` (`target: "model"`, a fresh op id) before it, and `agent.op-result.v1` after.
 
+### When the run has a schema
+
+A driver that needs a typed answer sets `run-options.schema`, a JSON Schema the final answer must satisfy. Ask the model for that shape, return what it answered, and leave the verdict to the driver:
+
+- **Let the provider enforce it.** When `models.describe` lists `json-schema` in the model's `response-formats`, send the schema as `chat-options.response-format` (`json-schema`) on the run's model calls. Instructions then need only one line saying the final answer is that JSON value. A provider that supports this uses constrained decoding: it generates only text the schema allows, so the answer cannot open with a sentence of prose. Leave it off calls that are not part of the answer, such as a summary for compaction.
+- **Otherwise, put it in the instructions once.** When the model's response formats are unknown or leave out `json-schema`, render the schema once, minified, in your instructions. Never do both: a provider that holds the schema gains nothing from a second copy, and the copy costs tokens on every call.
+- **Expect some keywords to be adapted.** Constrained decoding often takes no size or range limits, such as `maxLength`, `maxItems`, or `minimum`. Strip what the provider cannot enforce before you send the schema, or set `on-unrepresentable` to `adapt` so the host adapts the request and reports what it changed. The driver checks the full schema either way.
+- **Return the answer, even one that does not parse.** Take the final answer's text, remove a fenced code block around it, and return it as `structured` if it parses as JSON. If it does not, end the run `done` with the reply and no structured value, and record it as done. Do not fail the run with your own `output-rejected`. The driver validates every outcome against its schema, and when a host runs your agent as a spawned child, it then reports `output-rejected` to the parent, which can ask your agent to correct its last answer. A run that fails reaches that parent as a plain failure, which it cannot tell from any other.
+- **A refusal is not an answer.** A run that finishes `refusal` or `content-filter` carries no structured value, schema or not.
+
+The Rust harnesses share these rules in [`harnesses/shared/rust/structured.rs`](../../harnesses/shared/rust/structured.rs), and Pi keeps them in its [`main.ts`](../../harnesses/pi/component/src/main.ts).
+
 ## 4. Call tools
 
 ### List, offer and relay
@@ -354,5 +366,6 @@ The [Codex](../../harnesses/codex) and [Pi](../../harnesses/pi) harnesses port e
 - Commit before you act: the message before `run` returns, and each op before its call.
 - List the tools before every model call, in a stable order.
 - Relay tool calls unchanged, and stop rather than guess when an outcome is unknown.
+- Ask the provider to enforce a run's schema where it can, and return an answer that does not parse for the driver to judge.
 - Keep nothing in memory between runs.
 - Check your component's imports on every build.
