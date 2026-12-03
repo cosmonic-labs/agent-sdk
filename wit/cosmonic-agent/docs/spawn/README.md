@@ -27,7 +27,9 @@ so a root's budget bounds its whole tree.
 
 This page explains the model and walks through common tasks.
 [RATIONALE.md](RATIONALE.md) explains why the design is what it is,
-and [CONFORMANCE.md](CONFORMANCE.md) says what a host and an implementer must do.
+[CONFORMANCE.md](CONFORMANCE.md) says what a host and an implementer must do,
+and [Coordinate subagents with spawn](../../../../docs/guides/coordinating-subagents.md)
+shows how to coordinate several children from a parent's code.
 
 ## Glossary
 
@@ -179,6 +181,8 @@ plus a few helpers a harness writes once and the bindings do not provide:
 and `structured` parses a run outcome's structured value.
 Strings are passed as `&str` throughout; whether a record is passed by value or by reference
 depends on your bindings' settings, so adjust the few `clone` calls to match.
+For tasks that pass work between several children (a pipeline, a review loop, or fan-out and fan-in),
+see [Coordinate subagents with spawn](../../../../docs/guides/coordinating-subagents.md).
 
 ### Find a tool and use it in the same run
 
