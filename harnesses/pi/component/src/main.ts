@@ -71,7 +71,9 @@ import {
     lastHostFailure,
     overflowed,
     resolved,
+    setResponseSchema,
     setTraceParent,
+    takesJsonSchema,
     toWitMessage,
 } from './llm.ts';
 import { acquire, release } from './lock.ts';
@@ -280,18 +282,33 @@ function modelFailure(m: Reply) {
 
 // The driver's instructions, and the schema the reply must satisfy, as one
 // system message ahead of Pi's own for this run's model calls. Not stored:
-// the driver sends them with every run.
-function runInstructions(req: RunRequest): SystemMessage | null {
-    const schema = req.schema
-        ? `Your final answer must be only a JSON value that satisfies this JSON Schema, with no other text: ${req.schema}`
-        : null;
+// the driver sends them with every run. When the provider takes the schema as
+// the response format (`native`), one line says what the answer is;
+// otherwise the schema goes in once, minified.
+function runInstructions(req: RunRequest, native: boolean): SystemMessage | null {
+    const schema = !req.schema
+        ? null
+        : native
+          ? 'Your final answer must be only the JSON value the response format asks for, with no other text.'
+          : `Your final answer must be only a JSON value that satisfies this JSON Schema, with no other text: ${minified(req.schema)}`;
     const text = [req.instructions, schema].filter(Boolean).join('\n\n');
     return text ? { role: 'system', content: text, timestamp: Date.now() } : null;
 }
 
-// The reply as JSON, with a fenced code block around it taken off. Whether it
-// satisfies the schema is the driver's to check: Pi carries no JSON Schema
-// validator here.
+// The schema without the whitespace between tokens. It was checked to be JSON
+// when the run was accepted.
+function minified(schema: string) {
+    try {
+        return JSON.stringify(JSON.parse(schema));
+    } catch {
+        return schema;
+    }
+}
+
+// The reply as JSON, with a fenced code block around it taken off, or
+// undefined when it does not parse. Whether it satisfies the schema is the
+// driver's to judge: an answer that does not parse is returned with no
+// structured value rather than failing the run.
 function structured(answer: string) {
     const trimmed = answer.trim();
     const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
@@ -299,8 +316,8 @@ function structured(answer: string) {
     try {
         JSON.parse(inner);
         return inner;
-    } catch (e) {
-        throw new Failure('output-rejected', `the reply did not match the schema: not JSON (${e.message})`);
+    } catch {
+        return undefined;
     }
 }
 
@@ -405,7 +422,9 @@ async function work(acc: Awaited<ReturnType<typeof accept>>, sink: Sink): Promis
     const offered = acc.tools;
     const context = { messages: turn.context, tools: offered };
     const base = context.messages.length; // where the person's message lands
-    const instructions = runInstructions(acc);
+    const native = Boolean(acc.schema) && (await takesJsonSchema());
+    setResponseSchema(native ? minified(acc.schema!) : null);
+    const instructions = runInstructions(acc, native);
     const convertToLlm = (ms: TranscriptMessage[]) => {
         const llm = ms.filter((m) => ['system', 'user', 'assistant', 'toolResult'].includes(m.role));
         return instructions ? [instructions, ...llm] : llm;
@@ -729,11 +748,7 @@ async function work(acc: Awaited<ReturnType<typeof accept>>, sink: Sink): Promis
         // content-filter instead).
         const last = lastAssistant(transcript, view.index(base));
         if (!failure && !gone && acc.schema && !last?.declined) {
-            try {
-                structuredReply = structured(textOf(last));
-            } catch (e) {
-                failure = e;
-            }
+            structuredReply = structured(textOf(last));
         }
     } catch (e) {
         failure = e instanceof Failure ? e : new Failure('failed', describe(e));
