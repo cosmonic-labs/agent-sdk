@@ -38,6 +38,7 @@ async fn main() -> Result<()> {
             t.case("pre-turn compaction at 90% of the window", compaction(&f)).await;
             t.case("a schema goes in the instructions once, minified", agents::schema_in_instructions(&f)).await;
             t.case("a schema the model takes is the response format only", agents::schema_as_response_format(&f)).await;
+            t.case("a schema the provider refuses falls back to the instructions", agents::schema_refused_falls_back(&f)).await;
             t.case("an answer that does not parse ends done, unstructured", agents::schema_unparsed_answer(&f)).await;
             t.case("a requested summary leaves the person's messages, then the summary", requested_history(&f)).await;
         }
@@ -47,6 +48,7 @@ async fn main() -> Result<()> {
             t.case("one exchange has nothing to summarize: done, silent", agents::requested_after_one_exchange(&f)).await;
             t.case("a schema goes in the instructions once, minified", agents::schema_in_instructions(&f)).await;
             t.case("a schema the model takes is the response format only", agents::schema_as_response_format(&f)).await;
+            t.case("a schema the provider refuses falls back to the instructions", agents::schema_refused_falls_back(&f)).await;
             t.case("an answer that does not parse ends done, unstructured", agents::schema_unparsed_answer(&f)).await;
         }
         other => bail!("no suite for {other}; {usage}"),

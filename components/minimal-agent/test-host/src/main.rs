@@ -544,6 +544,54 @@ async fn native_schema(f: &Fixture) -> Result<()> {
     Ok(())
 }
 
+/// A provider that cannot enforce the schema answers `invalid-options`:
+/// the call is made again with the schema in the instructions instead.
+async fn refused_schema(f: &Fixture) -> Result<()> {
+    {
+        let mut host = f.host();
+        host.response_formats = Some(host::types::ResponseFormats::JSON_SCHEMA);
+        host.refuse_json_schema = true;
+    }
+    let ask = Ask {
+        schema: Some(r#"{ "type": "object" }"#),
+        ..Ask::new("r5d", "json once more")
+    };
+    let ran = f.run(ask).await;
+    {
+        let mut host = f.host();
+        host.response_formats = None;
+        host.refuse_json_schema = false;
+    }
+    let (_, outcome) = started(ran?)?;
+    ensure!(
+        outcome.structured.is_some(),
+        "structured: {:?}",
+        outcome.structured
+    );
+    let host = f.host();
+    let [.., refused, asked] = host.chats.as_slice() else {
+        bail!("expected two model calls");
+    };
+    ensure!(
+        matches!(
+            refused.response_format,
+            host::types::ResponseFormat::JsonSchema(_)
+        ),
+        "first call: {:?}",
+        refused.response_format
+    );
+    ensure!(
+        matches!(asked.response_format, host::types::ResponseFormat::Text),
+        "retry: {:?}",
+        asked.response_format
+    );
+    ensure!(
+        matches!(&asked.messages[0], Message::System(s) if s.contains(r#"{"type":"object"}"#)),
+        "the retry's instructions do not carry the schema"
+    );
+    Ok(())
+}
+
 /// An answer that does not parse as JSON is the driver's to judge: the run
 /// ends done, with the reply and no structured value, and records it.
 async fn unparsed(f: &Fixture) -> Result<()> {
@@ -864,7 +912,7 @@ async fn main() -> Result<()> {
         .nth(1)
         .unwrap_or_else(|| "../target/wasm32-wasip2/release/minimal_agent.wasm".into());
     let f = Fixture::new(&path)?;
-    let checks: [(&str, _); 16] = [
+    let checks: [(&str, _); 17] = [
         ("a run with a tool call", tool_turn(&f).await),
         ("the next run continues", second_turn(&f).await),
         ("a repeated run id is a duplicate", duplicate(&f).await),
@@ -875,6 +923,10 @@ async fn main() -> Result<()> {
         (
             "a native schema is the response format",
             native_schema(&f).await,
+        ),
+        (
+            "a refused schema falls back to the instructions",
+            refused_schema(&f).await,
         ),
         (
             "an answer that does not parse ends done",

@@ -140,11 +140,57 @@ export async function takesJsonSchema() {
     }
 }
 
-// The run's schema as the response format of its turns, when the model takes
-// one; unset otherwise. A compaction's summary call never uses it.
+// The line the run's instructions carry about its schema: one line when the
+// provider holds the schema as the response format (`native`), and the
+// schema itself, minified, otherwise.
+export function schemaInstruction(schema: string, native: boolean) {
+    return native
+        ? 'Your final answer must be only the JSON value the response format asks for, with no other text.'
+        : `Your final answer must be only a JSON value that satisfies this JSON Schema, with no other text: ${schema}`;
+}
+
+// The run's schema (minified) as the response format of its turns, when the
+// model takes one; unset otherwise. A compaction's summary call never uses
+// it. If the provider answers that it cannot enforce the schema
+// (invalid-options), the run falls back for the rest of its calls: text as
+// the response format, and the schema in the instructions in place of the
+// one line. The schema is never cut down to fit.
 let responseSchema: string | undefined;
+let fallback: { from: string; to: string } | null = null;
 export function setResponseSchema(value?: string | null) {
     responseSchema = value || undefined;
+    fallback = null;
+}
+
+function withFallback(messages: HostMessage[]): HostMessage[] {
+    const f = fallback;
+    if (!f) {
+        return messages;
+    }
+    return messages.map((m) =>
+        m.tag === 'system' && m.val.includes(f.from) ? { tag: 'system', val: m.val.replace(f.from, f.to) } : m,
+    );
+}
+
+// Start a turn's call, falling back once if the provider refuses the schema.
+async function startTurn(
+    model: Disposable,
+    messages: HostMessage[],
+    tools: ModelTool[],
+    options?: SimpleStreamOptions,
+) {
+    try {
+        return await startChat(model, withFallback(messages), chatOptions(tools, options));
+    } catch (e) {
+        const schema = responseSchema;
+        if (!schema || (e as { payload?: { tag?: string } })?.payload?.tag !== 'invalid-options') {
+            throw e;
+        }
+        console.error('pi-agent: the schema is not usable as the response format; the instructions carry it instead');
+        responseSchema = undefined;
+        fallback = { from: schemaInstruction(schema, true), to: schemaInstruction(schema, false) };
+        return await startChat(model, withFallback(messages), chatOptions(tools, options));
+    }
 }
 
 let resolvedModel: string | null = null;
@@ -300,9 +346,7 @@ function chatOptions(tools: ModelTool[], options?: SimpleStreamOptions) {
         logitBias: [],
         seed: undefined,
         stop: [],
-        // The run's schema, when the model takes it. A keyword the provider
-        // cannot enforce is adapted and reported (onUnrepresentable below);
-        // the driver checks the full schema.
+        // The run's schema, when the model takes it (see startTurn).
         responseFormat: responseSchema ? { tag: 'json-schema', val: responseSchema } : { tag: 'text' },
         parallelToolCalls: undefined,
         meta: { traceParent, deadlineMs: undefined, cacheKey: undefined, labels: [], cachePoints: [] },
@@ -432,7 +476,7 @@ export function hostStreamFn(
             model = await open(MODEL.id);
             stage = 'chat';
             const messages = context.messages.map(toWitMessage).filter((m) => m !== null);
-            [chunks, outcome] = await startChat(model, messages, chatOptions(tools, options));
+            [chunks, outcome] = await startTurn(model, messages, tools, options);
             stage = 'generation';
             out.push({ type: 'start', partial });
             let text: TextContent | null = null;
