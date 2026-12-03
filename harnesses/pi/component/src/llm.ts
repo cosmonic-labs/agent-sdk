@@ -32,6 +32,7 @@ import { createAssistantMessageEventStream } from '@earendil-works/pi-ai';
 import { chat } from 'cosmonic:agent/chat@0.4.2';
 import { describe as describeModel, open } from 'cosmonic:agent/models@0.4.2';
 
+import { withoutLimits } from '../../../shared/js/schema.ts';
 import { agentArguments, toolArguments } from '../../../shared/js/tool-input.ts';
 
 export type ModelTool = Pick<
@@ -156,9 +157,14 @@ export function schemaInstruction(schema: string, native: boolean) {
 // the response format, and the schema in the instructions in place of the
 // one line. The schema is never cut down to fit.
 let responseSchema: string | undefined;
+// The run's schema, minified, whether or not it is the response format.
+let runSchema: string | null = null;
+let limitsDropped = false;
 let fallback: { from: string; to: string } | null = null;
 export function setResponseSchema(value?: string | null) {
     responseSchema = value || undefined;
+    runSchema = value || null;
+    limitsDropped = false;
     fallback = null;
 }
 
@@ -168,28 +174,40 @@ function withFallback(messages: HostMessage[]): HostMessage[] {
         return messages;
     }
     return messages.map((m) =>
-        m.tag === 'system' && m.val.includes(f.from) ? { tag: 'system', val: m.val.replace(f.from, f.to) } : m,
+        // A callback, so `$` sequences in the schema stay literal.
+        m.tag === 'system' && m.val.includes(f.from) ? { tag: 'system', val: m.val.replace(f.from, () => f.to) } : m,
     );
 }
 
-// Start a turn's call, falling back once if the provider refuses the schema.
+// Start a turn's call. If the provider refuses the schema (invalid-options),
+// try once more without its size and range keywords, a decision of this
+// harness's own; if it refuses again, fall back to text for the rest of the
+// run. The driver checks the full schema either way.
 async function startTurn(
     model: Disposable,
     messages: HostMessage[],
     tools: ModelTool[],
     options?: SimpleStreamOptions,
 ) {
-    try {
-        return await startChat(model, withFallback(messages), chatOptions(tools, options));
-    } catch (e) {
-        const schema = responseSchema;
-        if (!schema || (e as { payload?: { tag?: string } })?.payload?.tag !== 'invalid-options') {
-            throw e;
+    for (;;) {
+        try {
+            return await startChat(model, withFallback(messages), chatOptions(tools, options));
+        } catch (e) {
+            const schema = responseSchema;
+            if (!schema || runSchema === null || (e as { payload?: { tag?: string } })?.payload?.tag !== 'invalid-options') {
+                throw e;
+            }
+            const fewer = limitsDropped ? null : withoutLimits(runSchema);
+            if (fewer) {
+                console.error('pi-agent: the schema is not usable as the response format; trying it without size and range limits');
+                limitsDropped = true;
+                responseSchema = fewer;
+            } else {
+                console.error('pi-agent: the schema is not usable as the response format; the instructions carry it instead');
+                responseSchema = undefined;
+                fallback = { from: schemaInstruction(runSchema, true), to: schemaInstruction(runSchema, false) };
+            }
         }
-        console.error('pi-agent: the schema is not usable as the response format; the instructions carry it instead');
-        responseSchema = undefined;
-        fallback = { from: schemaInstruction(schema, true), to: schemaInstruction(schema, false) };
-        return await startChat(model, withFallback(messages), chatOptions(tools, options));
     }
 }
 

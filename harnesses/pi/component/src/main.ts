@@ -42,6 +42,7 @@ import {
     refusal,
     startError,
 } from '../../../shared/js/run-rules.ts';
+import { minified } from '../../../shared/js/schema.ts';
 import { agentSchema, toolArguments } from '../../../shared/js/tool-input.ts';
 import { inStableOrder } from '../../../shared/js/tool-list.ts';
 import { abortable, typeConst } from '../../../shared/js/wit.ts';
@@ -292,15 +293,6 @@ function runInstructions(req: RunRequest, native: boolean): SystemMessage | null
     return text ? { role: 'system', content: text, timestamp: Date.now() } : null;
 }
 
-// The schema without the whitespace between tokens. It was checked to be JSON
-// when the run was accepted.
-function minified(schema: string) {
-    try {
-        return JSON.stringify(JSON.parse(schema));
-    } catch {
-        return schema;
-    }
-}
 
 // The reply as JSON, with a fenced code block around it taken off, or
 // undefined when it does not parse. Whether it satisfies the schema is the
