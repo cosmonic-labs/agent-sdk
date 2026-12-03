@@ -62,6 +62,7 @@ pub struct ChatRecord {
     /// Each offered tool's input, in the order of `tools`.
     pub inputs: Vec<ToolInput>,
     pub effort: Option<types::Effort>,
+    pub response_format: types::ResponseFormat,
 }
 
 /// Everything the host holds, shared by every instance: only this survives
@@ -75,6 +76,9 @@ pub struct Host {
     pub commits: HashMap<String, session::CommitResult>,
     pub chats: Vec<ChatRecord>,
     pub tool_calls: Vec<ToolCall>,
+    /// What `describe` reports the model takes as a response format; none
+    /// means unknown.
+    pub response_formats: Option<types::ResponseFormats>,
 }
 
 impl Host {
@@ -223,7 +227,7 @@ pub fn add_to_linker(linker: &mut wasmtime::component::Linker<State>) -> wasmtim
     Ok(())
 }
 
-fn description() -> types::ModelDescription {
+fn description(response_formats: Option<types::ResponseFormats>) -> types::ModelDescription {
     types::ModelDescription {
         model: Some(MODEL.into()),
         supported_operations: types::SupportedOperations::CHAT,
@@ -232,7 +236,7 @@ fn description() -> types::ModelDescription {
         tools: Some(true),
         reasoning: Some(true),
         accepts: Some(vec![]),
-        response_formats: None,
+        response_formats,
         supported_options: None,
     }
 }
@@ -250,10 +254,12 @@ impl types::HostModel for State {
 
 impl<T: Send> types::HostModelWithStore<T> for HasSelf<State> {
     async fn describe(
-        _store: &Accessor<T, Self>,
+        store: &Accessor<T, Self>,
         _rep: Resource<ModelHandle>,
     ) -> wasmtime::Result<types::ModelDescription> {
-        Ok(description())
+        Ok(description(
+            store.with(|mut s| lock(&s.get().host).response_formats),
+        ))
     }
 }
 
@@ -271,13 +277,15 @@ impl<T: Send> models::HostWithStore<T> for HasSelf<State> {
     }
 
     async fn describe(
-        _store: &Accessor<T, Self>,
+        store: &Accessor<T, Self>,
         alias: String,
     ) -> wasmtime::Result<Result<types::ModelDescription, models::OpenError>> {
         if alias != ALIAS {
             return Ok(Err(models::OpenError::UnknownAlias(alias)));
         }
-        Ok(Ok(description()))
+        Ok(Ok(description(
+            store.with(|mut s| lock(&s.get().host).response_formats),
+        )))
     }
 }
 
@@ -584,6 +592,12 @@ fn script(messages: &[Message]) -> Script {
             )),
         };
     }
+    if text.starts_with("not json") {
+        return text_reply(
+            "Sure! Here it is: {\"ok\": true}".into(),
+            FinishReason::Stop,
+        );
+    }
     if text.starts_with("json") {
         return text_reply("```json\n{\"ok\": true}\n```".into(), FinishReason::Stop);
     }
@@ -637,6 +651,7 @@ impl<T: Send> chat::HostWithStore<T> for HasSelf<State> {
             tools: options.tools.iter().map(|t| t.name.clone()).collect(),
             inputs: options.tools.iter().map(|t| t.input.clone()).collect(),
             effort: options.effort,
+            response_format: options.response_format.clone(),
         });
         let (chunks, outcome) = match script(&messages) {
             Script::Refuse(error) => return Ok(Err(error)),

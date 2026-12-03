@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::agent::inference_types::{
     AssistantContent, AssistantMessage, Effort, FinishReason, GenerationError, Message,
-    RequestError, UserMessage, UserPart,
+    RequestError, ResponseFormat, ResponseFormats, UserMessage, UserPart,
 };
 use crate::agent::models;
 use crate::agent::session::{self, Snapshot};
@@ -20,6 +20,7 @@ use crate::journal::{
 use crate::model::{
     Answer, MODEL_ALIAS, answer, describe_failed, describe_refused, options, text_of,
 };
+use crate::structured::{instruction, minified, structured};
 use crate::tools::{
     Called, Offered, call_tool, listed_tools, skip_tool, stored_result, tool_calls,
 };
@@ -150,7 +151,6 @@ pub(crate) enum Failure {
     Generation(GenerationError),
     NotRecorded(String),
     Superseded,
-    OutputRejected(String),
     /// A tool call's outcome is unknown: the session conventions say never
     /// to advance state past it, so the run ends without saving it.
     Unresolved(String),
@@ -168,7 +168,6 @@ impl Failure {
                                  run is in the journal, but the stored conversation is the \
                                  other request's"
                 .into(),
-            Self::OutputRejected(d) => format!("the reply did not match the schema: {d}"),
         }
     }
 
@@ -181,7 +180,6 @@ impl Failure {
             Self::Generation(_) => "model-failed",
             Self::NotRecorded(_) => "not-recorded",
             Self::Superseded => "superseded",
-            Self::OutputRejected(_) => "output-rejected",
             Self::Unresolved(_) => "failed",
         }
     }
@@ -218,7 +216,7 @@ pub(crate) struct Finished {
     pub(crate) answer: String,
     /// The reply: the last model message, without tool calls.
     pub(crate) reply: AssistantMessage,
-    /// The reply as JSON, when the driver set a schema.
+    /// The reply as JSON, when the driver set a schema and the reply parses.
     pub(crate) structured: Option<String>,
     /// This run's messages, to append to the stored conversation.
     turns: Vec<Turn>,
@@ -272,7 +270,14 @@ async fn work(events: &mut Events, req: &Request, acc: &mut Accepted) -> Result<
         ))
     })?;
     let mut offered = Offered::default();
-    let instructions = instructions(req);
+    // With a schema, the provider enforces it as the response format when the
+    // model takes one; otherwise the instructions carry it.
+    let native = req.schema.is_some() && takes_json_schema().await;
+    let instructions = instructions(req, native);
+    let format = match &req.schema {
+        Some(s) if native => ResponseFormat::JsonSchema(minified(s)),
+        _ => ResponseFormat::Text,
+    };
 
     // This run's messages as the model sees them, assistant messages exactly
     // as returned and tool results with their attachments, and as stored.
@@ -334,7 +339,13 @@ async fn work(events: &mut Events, req: &Request, acc: &mut Accepted) -> Result<
             .append(vec![entry(OP_KIND, &call)])
             .await
             .map_err(|()| Failure::Superseded)?;
-        let opts = options(&offered.defs, last, req.effort, req.trace_parent.as_deref());
+        let opts = options(
+            &offered.defs,
+            last,
+            format.clone(),
+            req.effort,
+            req.trace_parent.as_deref(),
+        );
         let reply = answer(events, &model, messages, opts).await;
         let outcome = reply.outcome();
         acc.journal
@@ -438,14 +449,10 @@ async fn work(events: &mut Events, req: &Request, acc: &mut Accepted) -> Result<
     }
 }
 
-/// The driver's instructions, and the schema the reply must satisfy.
-fn instructions(req: &Request) -> Option<String> {
-    let schema = req.schema.as_ref().map(|s| {
-        format!(
-            "Your final answer must be only a JSON value that satisfies this JSON Schema, with \
-             no other text: {s}"
-        )
-    });
+/// The driver's instructions, and the schema the reply must satisfy: the
+/// schema itself, or one line when the provider holds it (`native`).
+fn instructions(req: &Request, native: bool) -> Option<String> {
+    let schema = req.schema.as_deref().map(|s| instruction(s, native));
     match (req.instructions.clone(), schema) {
         (None, None) => None,
         (Some(i), None) => Some(i),
@@ -454,27 +461,21 @@ fn instructions(req: &Request) -> Option<String> {
     }
 }
 
+/// Whether the host reports that the model takes a JSON Schema as its
+/// response format. Unknown counts as no.
+async fn takes_json_schema() -> bool {
+    models::describe(MODEL_ALIAS.to_string())
+        .await
+        .ok()
+        .and_then(|d| d.response_formats)
+        .is_some_and(|f| f.contains(ResponseFormats::JSON_SCHEMA))
+}
+
 fn without_tool_calls(mut message: AssistantMessage) -> AssistantMessage {
     message
         .content
         .retain(|p| !matches!(p.content, AssistantContent::ToolUse(_)));
     message
-}
-
-/// The reply as JSON. A fenced code block around it is taken off. Whether it
-/// satisfies the schema is the driver's to check: this agent carries no JSON
-/// Schema validator.
-pub(crate) fn structured(answer: &str) -> Result<String, String> {
-    let trimmed = answer.trim();
-    let inner = trimmed
-        .strip_prefix("```json")
-        .or_else(|| trimmed.strip_prefix("```"))
-        .and_then(|s| s.strip_suffix("```"))
-        .unwrap_or(trimmed)
-        .trim();
-    serde_json::from_str::<serde_json::Value>(inner)
-        .map(|_| inner.to_string())
-        .map_err(|e| format!("not JSON ({e})"))
 }
 
 /// Record how the run ended, before its outcome resolves, so a driver that
@@ -486,14 +487,15 @@ async fn conclude(
     worked: Result<Finished, Failure>,
 ) -> Result<Finished, Failure> {
     let run = req.run_id.as_str();
-    let worked = worked.and_then(|mut f| {
-        // A refusal or a filtered reply carries no structured answer and is
-        // never `output-rejected`.
+    let worked = worked.map(|mut f| {
+        // A refusal or a filtered reply carries no structured answer. An
+        // answer that does not parse is returned with none, for the driver to
+        // judge against its schema, rather than failing the run here.
         let answered = !matches!(f.finish, Finish::Refusal | Finish::ContentFilter);
         if req.schema.is_some() && answered {
-            f.structured = Some(structured(&f.answer).map_err(Failure::OutputRejected)?);
+            f.structured = structured(&f.answer);
         }
-        Ok(f)
+        f
     });
     // The finished message replaces the deltas shown so far. A driver that
     // dropped the events before this outcome was recorded cancelled the run,
@@ -617,14 +619,6 @@ mod tests {
             reply_finish(&FinishReason::Stop, &refused),
             Some(Finish::Refusal)
         );
-    }
-
-    #[test]
-    fn structured_takes_off_a_code_fence() {
-        assert_eq!(structured(" {\"a\": 1} ").unwrap(), "{\"a\": 1}");
-        assert_eq!(structured("```json\n[1, 2]\n```").unwrap(), "[1, 2]");
-        assert_eq!(structured("```\ntrue\n```").unwrap(), "true");
-        assert!(structured("Sure! {\"a\": 1}").is_err());
     }
 
     #[test]

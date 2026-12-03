@@ -486,10 +486,12 @@ async fn declined(f: &Fixture) -> Result<()> {
     Ok(())
 }
 
-/// With a schema, the reply comes back as structured JSON.
+/// With a schema and a model whose response formats are unknown, the
+/// schema goes in the instructions once, minified, and the reply comes back
+/// as structured JSON.
 async fn schema(f: &Fixture) -> Result<()> {
     let ask = Ask {
-        schema: Some(r#"{"type": "object"}"#),
+        schema: Some(r#"{ "type": "object" }"#),
         ..Ask::new("r5", "json please")
     };
     let (_, outcome) = started(f.run(ask).await?)?;
@@ -501,9 +503,72 @@ async fn schema(f: &Fixture) -> Result<()> {
     let first = f.host();
     let asked = first.chats.last().context("no model call")?;
     ensure!(
-        matches!(&asked.messages[0], Message::System(s) if s.contains("JSON Schema")),
-        "the schema is not in the instructions"
+        matches!(&asked.messages[0], Message::System(s) if s.matches(r#"{"type":"object"}"#).count() == 1),
+        "the minified schema is not in the instructions once"
     );
+    ensure!(
+        matches!(asked.response_format, host::types::ResponseFormat::Text),
+        "response format: {:?}",
+        asked.response_format
+    );
+    Ok(())
+}
+
+/// A model that takes a JSON Schema gets it as the response format, and the
+/// instructions do not repeat it.
+async fn native_schema(f: &Fixture) -> Result<()> {
+    f.host().response_formats = Some(host::types::ResponseFormats::JSON_SCHEMA);
+    let ask = Ask {
+        schema: Some(r#"{ "type": "object" }"#),
+        ..Ask::new("r5b", "json again")
+    };
+    let ran = f.run(ask).await;
+    f.host().response_formats = None;
+    let (_, outcome) = started(ran?)?;
+    ensure!(
+        outcome.structured.is_some(),
+        "structured: {:?}",
+        outcome.structured
+    );
+    let host = f.host();
+    let asked = host.chats.last().context("no model call")?;
+    ensure!(
+        matches!(&asked.response_format, host::types::ResponseFormat::JsonSchema(s) if s == r#"{"type":"object"}"#),
+        "response format: {:?}",
+        asked.response_format
+    );
+    ensure!(
+        matches!(&asked.messages[0], Message::System(s) if !s.contains("\"object\"")),
+        "the instructions repeat the schema"
+    );
+    Ok(())
+}
+
+/// An answer that does not parse as JSON is the driver's to judge: the run
+/// ends done, with the reply and no structured value, and records it.
+async fn unparsed(f: &Fixture) -> Result<()> {
+    let ask = Ask {
+        schema: Some(r#"{"type": "object"}"#),
+        ..Ask::new("r5c", "not json")
+    };
+    let (_, outcome) = started(f.run(ask).await?)?;
+    ensure!(
+        matches!(outcome.finish, Finish::Done),
+        "finish: {:?}",
+        outcome.finish
+    );
+    ensure!(
+        outcome.structured.is_none(),
+        "structured: {:?}",
+        outcome.structured
+    );
+    ensure!(
+        matches!(outcome.reply.as_slice(), [ReplyPart::Text(t)] if t.starts_with("Sure!")),
+        "reply: {:?}",
+        outcome.reply
+    );
+    let result = f.host().entries.last().context("empty journal")?.json();
+    ensure!(result["outcome"] == "done", "{result}");
     Ok(())
 }
 
@@ -799,7 +864,7 @@ async fn main() -> Result<()> {
         .nth(1)
         .unwrap_or_else(|| "../target/wasm32-wasip2/release/minimal_agent.wasm".into());
     let f = Fixture::new(&path)?;
-    let checks: [(&str, _); 14] = [
+    let checks: [(&str, _); 16] = [
         ("a run with a tool call", tool_turn(&f).await),
         ("the next run continues", second_turn(&f).await),
         ("a repeated run id is a duplicate", duplicate(&f).await),
@@ -807,6 +872,14 @@ async fn main() -> Result<()> {
         ("a refused request fails the run", refused(&f).await),
         ("a declined reply finishes refusal", declined(&f).await),
         ("a schema gives a structured reply", schema(&f).await),
+        (
+            "a native schema is the response format",
+            native_schema(&f).await,
+        ),
+        (
+            "an answer that does not parse ends done",
+            unparsed(&f).await,
+        ),
         ("a paused reply is continued", paused(&f).await),
         ("a freeform tool gets its text", freeform(&f).await),
         ("dropping the events cancels", cancelled(&f).await),

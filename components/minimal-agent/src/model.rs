@@ -110,11 +110,13 @@ pub(crate) fn text_of(message: &AssistantMessage) -> String {
         .collect()
 }
 
-/// Backend defaults for everything but the effort the driver chose, and the
-/// workload's tools. `last` offers none, so the model has to answer.
+/// Backend defaults for everything but the effort the driver chose, the
+/// workload's tools and the run's response format. `last` offers no tools,
+/// so the model has to answer.
 pub(crate) fn options(
     offered: &[ToolDef],
     last: bool,
+    response_format: ResponseFormat,
     effort: Option<Effort>,
     trace_parent: Option<&str>,
 ) -> ChatOptions {
@@ -131,7 +133,7 @@ pub(crate) fn options(
         logit_bias: vec![],
         seed: None,
         stop: vec![],
-        response_format: ResponseFormat::Text,
+        response_format,
         tools: if last { vec![] } else { offered.to_vec() },
         tool_choice: last.then_some(ToolChoice::None),
         parallel_tool_calls: None,
