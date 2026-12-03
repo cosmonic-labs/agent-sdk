@@ -31,7 +31,12 @@ test('limits are removed only where they are keywords', () => {
     );
 });
 
-test('a schema with no limits, or that is not JSON, gives null', () => {
+test('a schema with no limits, with minContains or maxContains, or that is not JSON, gives null', () => {
     assert.equal(withoutLimits('{"type":"object"}'), null);
+    // Removing these would turn "forbid 1" into "require 1".
+    assert.equal(
+        withoutLimits('{"type":"array","maxItems":3,"contains":{"const":1},"minContains":0,"maxContains":0}'),
+        null,
+    );
     assert.equal(withoutLimits('{not json'), null);
 });

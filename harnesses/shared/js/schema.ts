@@ -20,9 +20,12 @@ const LIMITS = new Set([
     'maxItems',
     'minProperties',
     'maxProperties',
-    'minContains',
-    'maxContains',
 ]);
+
+// Keywords whose removal can narrow a schema rather than widen it: an omitted
+// `minContains` means 1, so removing `"minContains": 0` would start requiring
+// a match. A schema that carries one is not stripped at all.
+const UNSAFE = new Set(['minContains', 'maxContains']);
 
 // Keywords whose value is a schema, or (`items` in older drafts) a list of them.
 const SCHEMA = new Set([
@@ -176,32 +179,36 @@ function write(v: Raw): string {
 
 // Remove the limits from a schema and from the schemas inside it. Keys are
 // compared as written: a keyword spelled with escapes is left alone.
-function strip(schema: Raw): boolean {
+function strip(schema: Raw, found: { unsafe: boolean }): boolean {
     if (!('object' in schema)) {
         return false;
     }
     const name = (k: string) => k.slice(1, -1);
+    found.unsafe ||= schema.object.some(([k]) => UNSAFE.has(name(k)));
     const before = schema.object.length;
     schema.object = schema.object.filter(([k]) => !LIMITS.has(name(k)));
     let removed = schema.object.length !== before;
     for (const [k, v] of schema.object) {
         const key = name(k);
         if (SCHEMA.has(key)) {
-            removed = ('array' in v ? v.array.map(strip).some(Boolean) : strip(v)) || removed;
+            removed = ('array' in v ? v.array.map((x) => strip(x, found)).some(Boolean) : strip(v, found)) || removed;
         } else if (SCHEMAS.has(key) && 'array' in v) {
-            removed = v.array.map(strip).some(Boolean) || removed;
+            removed = v.array.map((x) => strip(x, found)).some(Boolean) || removed;
         } else if (NAMED.has(key) && 'object' in v) {
-            removed = v.object.map(([, s]) => strip(s)).some(Boolean) || removed;
+            removed = v.object.map(([, s]) => strip(s, found)).some(Boolean) || removed;
         }
     }
     return removed;
 }
 
 // The schema, minified, without its size and range keywords, or null when it
-// has none to remove (or is not JSON). Only keywords in a schema position are
+// has none to remove, carries a keyword whose removal could narrow it
+// (UNSAFE), or is not JSON. Every keyword removed only widens what the schema
+// accepts. Only keywords in a schema position are
 // removed: a property named `maxLength`, or a value inside `enum`, `const` or
 // `default`, stays. For a harness's own retry after invalid-options.
 export function withoutLimits(schema: string): string | null {
     const v = parse(schema);
-    return v && strip(v) ? write(v) : null;
+    const found = { unsafe: false };
+    return v && strip(v, found) && !found.unsafe ? write(v) : null;
 }

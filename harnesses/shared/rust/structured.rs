@@ -60,12 +60,17 @@ const LIMITS: &[&str] = &[
     "maxItems",
     "minProperties",
     "maxProperties",
-    "minContains",
-    "maxContains",
 ];
 
+/// Keywords whose removal can narrow a schema rather than widen it: an
+/// omitted `minContains` means 1, so removing `"minContains": 0` would start
+/// requiring a match. A schema that carries one is not stripped at all.
+const UNSAFE: &[&str] = &["minContains", "maxContains"];
+
 /// The schema, minified, without its size and range keywords, or none when
-/// it has none to remove (or is not JSON). Only keywords in a schema
+/// it has none to remove, carries a keyword whose removal could narrow it
+/// (`UNSAFE`), or is not JSON. Every keyword removed only widens what the
+/// schema accepts. Only keywords in a schema
 /// position are removed: a property named `maxLength`, or a value inside
 /// `enum`, `const` or `default`, stays. Every other token is kept as written,
 /// numbers included. For a harness's own retry after `invalid-options`; the
@@ -80,9 +85,9 @@ pub(crate) fn without_limits(schema: &str) -> Option<String> {
     if parser.at != parser.s.len() {
         return None;
     }
-    let mut removed = false;
-    strip(&mut value, schema, &mut removed);
-    removed.then(|| {
+    let (mut removed, mut unsafe_) = (false, false);
+    strip(&mut value, schema, &mut removed, &mut unsafe_);
+    (removed && !unsafe_).then(|| {
         let mut out = String::with_capacity(schema.len());
         value.write(schema, &mut out);
         out
@@ -229,9 +234,10 @@ impl Parser<'_> {
 /// Remove the limits from a schema and from the schemas inside it. Keys are
 /// compared as written: a keyword spelled with escapes is left alone, and the
 /// provider refuses it again.
-fn strip(schema: &mut Raw, src: &str, removed: &mut bool) {
+fn strip(schema: &mut Raw, src: &str, removed: &mut bool, unsafe_: &mut bool) {
     let Raw::Object(members) = schema else { return };
     let name = |k: &(usize, usize)| &src[k.0 + 1..k.1 - 1];
+    *unsafe_ |= members.iter().any(|(k, _)| UNSAFE.contains(&name(k)));
     let before = members.len();
     members.retain(|(k, _)| !LIMITS.contains(&name(k)));
     *removed |= members.len() != before;
@@ -249,19 +255,24 @@ fn strip(schema: &mut Raw, src: &str, removed: &mut bool) {
             | "if"
             | "then"
             | "else" => match value {
-                Raw::Array(items) => items.iter_mut().for_each(|s| strip(s, src, removed)),
-                other => strip(other, src, removed),
+                Raw::Array(items) => items
+                    .iter_mut()
+                    .for_each(|s| strip(s, src, removed, unsafe_)),
+                other => strip(other, src, removed, unsafe_),
             },
             // A list of schemas.
             "prefixItems" | "allOf" | "anyOf" | "oneOf" => {
                 if let Raw::Array(items) = value {
-                    items.iter_mut().for_each(|s| strip(s, src, removed));
+                    items
+                        .iter_mut()
+                        .for_each(|s| strip(s, src, removed, unsafe_));
                 }
             }
             // A map from names to schemas.
             "properties" | "patternProperties" | "$defs" | "definitions" | "dependentSchemas" => {
                 if let Raw::Object(map) = value {
-                    map.iter_mut().for_each(|(_, s)| strip(s, src, removed));
+                    map.iter_mut()
+                        .for_each(|(_, s)| strip(s, src, removed, unsafe_));
                 }
             }
             // Anything else is data (`enum`, `const`, `default`, `examples`)
@@ -329,6 +340,13 @@ mod tests {
             ))
         );
         assert_eq!(without_limits(r#"{"type":"object"}"#), None);
+        // Removing these would turn "forbid 1" into "require 1".
+        assert_eq!(
+            without_limits(
+                r#"{"type":"array","maxItems":3,"contains":{"const":1},"minContains":0,"maxContains":0}"#
+            ),
+            None
+        );
         assert_eq!(without_limits("{not json"), None);
     }
 
