@@ -43,9 +43,11 @@ interface run-types {
         /// run, so the agent holds no instructions its driver did not give it.
         instructions: option<string>,
         /// JSON Schema the final reply must satisfy. The agent asks its model
-        /// to answer in it and returns the answer as `run-outcome.structured`;
-        /// a driver that needs it checks it again. A refusal or filtered reply
-        /// carries no structured answer (`finish.refusal`,
+        /// to answer in it and returns the answer as `run-outcome.structured`,
+        /// a candidate value: the driver validates it against the schema. An
+        /// answer that does not parse as JSON is returned too, with
+        /// `structured` none, rather than failing the run. A refusal or
+        /// filtered reply carries no structured answer (`finish.refusal`,
         /// `finish.content-filter`).
         schema: option<json>,
         /// Model calls the agent may make in this run, counting a call made
@@ -334,10 +336,11 @@ interface run-types {
         /// Final reply parts, in order: the reply of the run's last assistant
         /// step, projected as `reply-part` describes, without its tool calls.
         reply: list<reply-part>,
-        /// The reply as JSON satisfying `run-options.schema`; present only
-        /// when one was set. Always none when `finish` is `refusal` or
-        /// `content-filter`, which a schema never turns into
-        /// `output-rejected`.
+        /// The reply as JSON, when `run-options.schema` was set: a candidate
+        /// value that the driver validates against the schema, never one the
+        /// agent vouches for. None when the reply does not parse as JSON, and
+        /// always none when `finish` is `refusal` or `content-filter`, which a
+        /// schema never turns into `output-rejected`.
         structured: option<json>,
         /// What the run cost.
         counts: run-counts,
@@ -392,8 +395,11 @@ interface run-types {
         /// Another writer changed the session during the run, so the agent
         /// stopped before its next model or tool call.
         superseded,
-        /// The reply did not satisfy `run-options.schema`. Never used for a
-        /// refusal or a filtered reply: those finish `refusal` or
+        /// The reply did not satisfy `run-options.schema`, by the agent's own
+        /// check. An agent should not use it: it returns the answer, with
+        /// `structured` none if it does not parse, and leaves the verdict to
+        /// the driver. A driver still handles it from agents that do. Never
+        /// used for a refusal or a filtered reply: those finish `refusal` or
         /// `content-filter`.
         output-rejected(string),
         /// The agent failed for a reason it did not classify.
