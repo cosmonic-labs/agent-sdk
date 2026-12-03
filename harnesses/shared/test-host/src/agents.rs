@@ -738,3 +738,21 @@ pub(crate) async fn schema_fallback_literal(f: &Fixture) -> Result<()> {
     ensure!(times == 1, "the schema is in the instructions {times} times as written");
     Ok(())
 }
+
+/// A schema whose limits cannot be removed safely skips the stripped retry:
+/// removing `"minContains": 0` would turn "forbid 1" into "require 1", so a
+/// refused call goes straight to text with the full schema.
+pub(crate) async fn schema_unsafe_limits_skip_stripping(f: &Fixture) -> Result<()> {
+    let chats = f.agent().chats.len();
+    let schema = r#"{"type":"object","properties":{"a":{"type":"array","maxItems":3,"contains":{"const":1},"minContains":0,"maxContains":0}}}"#;
+    started(run_native(f, "s11", r#"json {"a": [2]}"#, schema, Some("")).await?)?;
+    let agent = f.agent();
+    let formats: Vec<_> = agent.chats[chats..].iter().map(|c| &c.response_format).collect();
+    ensure!(
+        matches!(formats.as_slice(), [host::types::ResponseFormat::JsonSchema(_), host::types::ResponseFormat::Text]),
+        "formats: {formats:?}"
+    );
+    let retried = agent.chats.last().context("no model call")?;
+    ensure!(system_texts(retried).iter().any(|s| s.contains(r#""minContains":0"#)), "the instructions carry the full schema");
+    Ok(())
+}

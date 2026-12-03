@@ -51,6 +51,7 @@ async fn main() -> Result<()> {
     t.case("a schema the model takes is the response format only", agents::schema_as_response_format(&schemas)).await;
     t.case("a schema the provider refuses falls back to the instructions", agents::schema_refused_falls_back(&schemas)).await;
     t.case("a schema refused for its limits is retried without them", agents::schema_limits_dropped(&schemas)).await;
+    t.case("a schema that cannot be stripped safely goes straight to text", agents::schema_unsafe_limits_skip_stripping(&schemas)).await;
     t.case("a fallback lasts for the rest of the run", agents::schema_fallback_lasts(&schemas)).await;
     t.case("a native schema still allows tool calls", agents::schema_native_tool_call(&schemas)).await;
     t.case("an answer that does not parse ends done, unstructured", agents::schema_unparsed_answer(&schemas)).await;
