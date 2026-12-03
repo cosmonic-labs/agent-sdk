@@ -45,6 +45,9 @@ async fn main() -> Result<()> {
             contract_suite(&mut t, &contract, Covers::BeforeLatestExchange).await;
             t.case("past 90% of the window a run compacts and streams compacted", agents::auto_threshold(&contract)).await;
             t.case("one exchange has nothing to summarize: done, silent", agents::requested_after_one_exchange(&f)).await;
+            t.case("a schema goes in the instructions once, minified", agents::schema_in_instructions(&f)).await;
+            t.case("a schema the model takes is the response format only", agents::schema_as_response_format(&f)).await;
+            t.case("an answer that does not parse ends done, unstructured", agents::schema_unparsed_answer(&f)).await;
         }
         other => bail!("no suite for {other}; {usage}"),
     }

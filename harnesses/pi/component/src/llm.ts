@@ -84,6 +84,8 @@ export async function completeOnce(system: string, user: string | string[], sign
     // The run's own last failure is what reports how the run went, so this
     // call does not replace it.
     const before = hostFailure;
+    const schema = responseSchema;
+    responseSchema = undefined;
     let m: Reply;
     let own = null;
     try {
@@ -101,6 +103,7 @@ export async function completeOnce(system: string, user: string | string[], sign
         own = hostFailure;
     } finally {
         hostFailure = before;
+        responseSchema = schema;
     }
     if (m.stopReason === 'error' || m.stopReason === 'aborted') {
         // What the failed call spent goes with the error, so it is charged.
@@ -111,6 +114,37 @@ export async function completeOnce(system: string, user: string | string[], sign
         .map((c) => c.text)
         .join('\n');
     return { text, usage: m.usage, model: m.responseModel || resolvedModel || MODEL.id, declined: m.declined ?? null };
+}
+
+// Whether the host reports that the model takes a JSON Schema as its
+// response format. Unknown, or a describe that fails, counts as no. The
+// binding's shape for WIT flags is read loosely: an object of booleans
+// (camelCase or kebab-case names), a list of names, or a bit set in WIT
+// order (text, json-object, json-schema).
+export async function takesJsonSchema() {
+    try {
+        const formats: unknown = ((await describeModel(MODEL.id)) as { responseFormats?: unknown }).responseFormats;
+        if (typeof formats === 'number') {
+            return (formats & 0b100) !== 0;
+        }
+        if (Array.isArray(formats)) {
+            return formats.includes('json-schema') || formats.includes('jsonSchema');
+        }
+        if (formats && typeof formats === 'object') {
+            const f = formats as Record<string, unknown>;
+            return f.jsonSchema === true || f['json-schema'] === true;
+        }
+        return false;
+    } catch {
+        return false;
+    }
+}
+
+// The run's schema as the response format of its turns, when the model takes
+// one; unset otherwise. A compaction's summary call never uses it.
+let responseSchema: string | undefined;
+export function setResponseSchema(value?: string | null) {
+    responseSchema = value || undefined;
 }
 
 let resolvedModel: string | null = null;
@@ -266,7 +300,10 @@ function chatOptions(tools: ModelTool[], options?: SimpleStreamOptions) {
         logitBias: [],
         seed: undefined,
         stop: [],
-        responseFormat: { tag: 'text' },
+        // The run's schema, when the model takes it. A keyword the provider
+        // cannot enforce is adapted and reported (onUnrepresentable below);
+        // the driver checks the full schema.
+        responseFormat: responseSchema ? { tag: 'json-schema', val: responseSchema } : { tag: 'text' },
         parallelToolCalls: undefined,
         meta: { traceParent, deadlineMs: undefined, cacheKey: undefined, labels: [], cachePoints: [] },
         tools,
