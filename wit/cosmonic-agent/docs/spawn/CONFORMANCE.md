@@ -836,8 +836,11 @@ A caller routes on a reported `finish` and never allows anything on it.
   when `models.describe` lists `json-schema` among the model's `response-formats`,
   and otherwise renders it once, minified, in its instructions, never both.
   A provider that enforces a schema by constrained decoding (generating only text the schema allows)
-  may not take every keyword, often not size and range limits such as `maxLength`, `maxItems`, or `minimum`.
-  The harness strips those before sending, or lets the host adapt the request and report it (`on-unrepresentable: adapt`).
+  may not take every keyword, often not size and range limits such as `maxLength`, `maxItems`, or `minimum`,
+  and a model call whose schema the provider cannot enforce answers `invalid-options`, whatever its `on-unrepresentable`.
+  Neither the host nor the provider removes keywords from the schema.
+  The harness then decides: it strips those keywords itself and calls again,
+  or it falls back to the schema in its instructions.
   The implementer still validates every outcome against the full schema.
 - When an outcome fails its schema, the implementer **should** keep the child's final answer
   in the child's session as recorded, neither removing it nor rolling it back,
