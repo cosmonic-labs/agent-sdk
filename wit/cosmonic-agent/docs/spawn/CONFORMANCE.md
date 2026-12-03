@@ -821,6 +821,32 @@ A caller routes on a reported `finish` and never allows anything on it.
   (reply parts, the structured value's JSON text, a `finish` carrying `other` text)
   plus the length of each attachment's content.
   Count it after the output shape is applied and before attachment ids are reissued.
+- The implementer decides whether an outcome matches its schema, never the child.
+  A harness that cannot read its model's answer as the structured value returns the answer as its outcome,
+  with the reply and no structured value
+  ([Build your own agent harness](../../../../docs/guides/building-a-harness.md#when-the-run-has-a-schema)),
+  and the check above turns it into `failed(output-rejected)`.
+  For a caller, `failed(output-rejected)` means the child ran and answered in the wrong shape,
+  so a later `send` asking for a correction may succeed.
+  `failed(failed)` remains a failure of the child itself (7.24),
+  including a harness that ends its own run with `run-error.output-rejected`.
+- When an output shape carries a schema, the implementer **should** pass it as `run-options.schema`
+  on every run it drives in the child, so the child's harness can ask its model for that shape.
+  The harness sends it as the response format (`chat-options.response-format`, case `json-schema`)
+  when `models.describe` lists `json-schema` among the model's `response-formats`,
+  and otherwise renders it once, minified, in its instructions, never both.
+  A provider that enforces a schema by constrained decoding (generating only text the schema allows)
+  may not take every keyword, often not size and range limits such as `maxLength`, `maxItems`, or `minimum`.
+  The harness strips those before sending, or lets the host adapt the request and report it (`on-unrepresentable: adapt`).
+  The implementer still validates every outcome against the full schema.
+- When an outcome fails its schema, the implementer **should** keep the child's final answer
+  in the child's session as recorded, neither removing it nor rolling it back,
+  so a later `send` can ask the child to correct its last answer.
+  This changes nothing the caller sees: `output-rejected` still never quotes the output,
+  and under `structured-only` the reply stays withheld.
+  The answer is the child's own output in its own session,
+  so keeping it there discloses nothing new to the parent
+  and makes a correction cheaper and more reliable than restating the request.
 
 ### 7.22 Attachments in both directions
 
@@ -1277,6 +1303,13 @@ the pending child ends `ended(some(revoked))`, and the running one stops and is 
 
 Name, in a custom spec, the digest of a catalog entry policy hides from the caller: it waits on a grantor, as any other digest.
 Have policy refuse a tool component inside the ceiling: `denied`.
+
+### 13.24 Schema mismatches
+
+Spawn a child with `structured-only` whose harness returns an answer that is not JSON, with no structured value:
+the run fails `output-rejected`, whose detail quotes nothing of the answer,
+and the child's `live` status shows its `last-run` as `replied`.
+Have its harness instead end the run with `run-error.output-rejected`: the run fails `failed`.
 
 ## 14. Notes on particular runtimes (not normative)
 
