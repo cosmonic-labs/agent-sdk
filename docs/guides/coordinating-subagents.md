@@ -63,7 +63,7 @@ Forwarded text is still another child's words. Frame it as material to work on (
 
 A run that the root sent can fail in two ways that matter here:
 
-- **`failed(output-rejected)`**: the child ran and answered, but not in the shape its schema asks for. The host checked the answer and kept it from the root (7.21). This is worth a retry.
+- **`failed(output-rejected)`**: the child ran and answered, but not in the shape its schema asks for. The host checked the answer and kept it from the root (7.21). This is worth a retry. The same case also covers an outcome over `max-output-bytes`, which a schema correction does not fix: ask for less, or raise the limit.
 - **`failed(failed)`**: the child itself failed. Do not loop on it; report it or stop.
 
 To retry, send the child a short message asking it to correct its last answer so that it matches the schema. Your code knows its own schema, so restate the constraints that matter in that message: the allowed values, the length limits, and the fields it must fill. A host that follows 7.21 keeps the child's rejected answer in its session, so the child can see what it answered and fix it, and you do not need to restate the whole task. This relies on the child's harness returning an answer that does not parse instead of failing its own run, as the reference harnesses do.
@@ -77,13 +77,22 @@ const FIX: &str = "Your last answer did not match the requested schema. Answer a
 
 /// Send `text` to a child spawned with a structured shape and return its
 /// checked value. An answer in the wrong shape is asked to be corrected, at
-/// most twice.
+/// most twice. A refusal or a filtered answer is an error, never a value.
 async fn ask(child: &ChildSession, id: &str, text: &str, fix: &str) -> Result<Value, Error> {
     let mut message = text;
     for attempt in 0..3 {
         let run = child.send(&format!("{id}-{attempt}"), user(message)).await?;
         match run.outcome.await {
-            Ok(outcome) => return Ok(serde_json::from_str(outcome.structured.as_deref().unwrap_or("null"))?),
+            Ok(outcome) => {
+                return match (&outcome.finish, outcome.structured.as_deref()) {
+                    // The model declined, or a provider filter cut its answer:
+                    // there is no value to route on.
+                    (Finish::Refusal | Finish::ContentFilter, _) => Err(Error::Declined),
+                    (_, Some(value)) => Ok(serde_json::from_str(value)?),
+                    // A structured shape never ends done without a value.
+                    (_, None) => Err(Error::NoValue),
+                };
+            }
             Err(SessionRunError::OutputRejected(_)) => message = fix,
             Err(e) => return Err(e.into()),
         }
@@ -100,11 +109,11 @@ async fn say(child: &ChildSession, id: &str, text: &str) -> Result<String, Error
 
 ## Give each child its own model
 
-Each child names its model in `agent-spec.model-alias`, from the aliases the caller was granted. Pick per role: a stronger model for the child that writes, a faster or cheaper one for a child that checks a short value, or models from different providers for a builder and its reviewer. Children with different models work together without trouble; the format requirement is set by the strictest child, so check that each child with a structured shape runs on a model that takes a JSON Schema as its response format.
+Each child names its model in `agent-spec.model-alias`, from the aliases the caller was granted. Pick per role: a stronger model for the child that writes, a faster or cheaper one for a child that checks a short value, or models from different providers for a builder and its reviewer. Children with different models work together without trouble. What each model must support depends on the child's shape, so check every child with a structured shape, not only one: each should run on a model that takes a JSON Schema as its response format.
 
 ## Examples
 
-These skeletons are trimmed to their routing. They use `ask`, `say` and `FIX` from above, and the helpers the [spawn guides](../../wit/cosmonic-agent/docs/spawn/README.md#guides) use (`pinned`, `user`, `Grants::none`, and `Default`). `child` builds a `spawn-request` for a role: its component, model alias, instructions, and output shape. Constants such as `BRIEF`, `FINDING`, and `FIX_COVERAGE` are the root's own text and schemas, written like `FIX` and the schemas shown. Every child here is spawned with no first run (`None`), and the root's code sends it each message.
+These skeletons are trimmed to their routing. They use `ask`, `say`, and `FIX` from above, and the helpers the [spawn guides](../../wit/cosmonic-agent/docs/spawn/README.md#guides) use (`pinned`, `user`, `Grants::none`, and `Default`). `reply_text` joins the text parts of an outcome's reply, and `rank` orders the confidence enum, highest first. `child` builds a `spawn-request` for a role: its component, model alias, instructions, and output shape. Constants such as `BRIEF`, `FINDING`, and `FIX_COVERAGE` are the root's own text and schemas, written like `FIX` and the schemas shown. Every child here is spawned with no first run (`None`), and the root's code sends it each message.
 
 ### A pipeline with a checker
 
@@ -120,19 +129,27 @@ let researcher = spawn::spawn("researcher", child("frontier", RESEARCH, OutputSh
 let checker = spawn::spawn("checker", child("small", CHECK, OutputShape::StructuredOnly(COVERAGE.into())), None).await?;
 let writer = spawn::spawn("writer", child("frontier", WRITE, OutputShape::Reply), None).await?;
 
+const CHECKS: u32 = 3;
 let mut notes = say(&researcher, "notes-1", BRIEF).await?;
-for round in 1..=2 {
+let mut round = 1;
+loop {
     let check = ask(&checker, &format!("check-{round}"), &format!("Notes to check:\n\n{notes}"), FIX_COVERAGE).await?;
     if check["complete"] == true {
         break;
     }
+    if round == CHECKS {
+        return Err(Error::NotCovered); // never write from notes the checker has not passed
+    }
     let missing = check["missing"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>();
-    notes = say(&researcher, &format!("notes-{}", round + 1), &format!("Also cover: {}.", missing.join(", "))).await?;
+    let more = say(&researcher, &format!("notes-{}", round + 1),
+        &format!("Add notes on: {}. Reply with the new notes only.", missing.join(", "))).await?;
+    notes = format!("{notes}\n\n{more}"); // extend the notes; the checker sees them all again
+    round += 1;
 }
 let report = say(&writer, "write", &format!("Write the report from these notes:\n\n{notes}")).await?;
 ```
 
-The checker sees the notes as text and answers with two fields from fixed sets, so the root routes on a boolean and a list of known topics. `missing` goes back to the researcher as a sentence, not as JSON.
+The checker sees the notes as text and answers with two fields from fixed sets, so the root routes on a boolean and a list of known topics. `missing` goes back to the researcher as a sentence, not as JSON, and the researcher's additions extend the notes rather than replace them. The writer runs only on notes the checker passed; when the checks run out, the root stops instead.
 
 ### A review loop between two children
 
@@ -147,11 +164,15 @@ const VERDICT: &str = r#"{"type":"object","additionalProperties":false,"required
 let builder = spawn::spawn("builder", child("frontier", BUILD, OutputShape::Reply), None).await?;
 let reviewer = spawn::spawn("reviewer", child("other-frontier", REVIEW, OutputShape::StructuredOnly(VERDICT.into())), None).await?;
 
+const ROUNDS: u32 = 4;
 let mut code = say(&builder, "build-1", TASK).await?;
-for round in 1..=4 {
+for round in 1..=ROUNDS {
     let review = ask(&reviewer, &format!("review-{round}"), &format!("Review this code:\n\n{code}"), FIX).await?;
     if review["verdict"] == "approve" && review["defects"] == 0 {
         return Ok(code);
+    }
+    if round == ROUNDS {
+        break; // no build the reviewer would never see
     }
     let notes = review["notes"].as_str().unwrap_or_default();
     code = say(&builder, &format!("build-{}", round + 1), &format!("The reviewer asked for changes:\n\n{notes}")).await?;
