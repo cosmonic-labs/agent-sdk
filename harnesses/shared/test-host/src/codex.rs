@@ -275,18 +275,6 @@ fn f_reset_context(mut agent: std::sync::MutexGuard<'_, Agent>) {
     agent.context_length = None;
 }
 
-pub(crate) async fn structured_output(f: &Fixture) -> Result<()> {
-    let schema = r#"{"type":"object"}"#;
-    match f.run("r6", "not json", Some(schema)).await? {
-        Ran::Started { outcome: Err(RunError::OutputRejected(_)), .. } => {}
-        Ran::Started { outcome, .. } => bail!("expected output-rejected, got {outcome:?}"),
-        Ran::Refused(e) => bail!("did not start: {e:?}"),
-    }
-    let agent = f.agent();
-    ensure!(matches!(&agent.chats.last().unwrap().response_format, host::types::ResponseFormat::JsonSchema(s) if s == schema));
-    Ok(())
-}
-
 /// A requested summary leaves Codex's history as the person's messages and
 /// then the summary, the focus being the summary request's last message:
 /// the shape of the saved state the next run replays. The rest of the

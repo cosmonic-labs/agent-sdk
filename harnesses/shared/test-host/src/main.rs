@@ -36,7 +36,9 @@ async fn main() -> Result<()> {
             t.case("a freeform tool gets the model's raw text unchanged", freeform(&f)).await;
             t.case("a refused model call fails the run, recorded", refused(&f)).await;
             t.case("pre-turn compaction at 90% of the window", compaction(&f)).await;
-            t.case("a schema is sent as the response format and checked", structured_output(&f)).await;
+            t.case("a schema goes in the instructions once, minified", agents::schema_in_instructions(&f)).await;
+            t.case("a schema the model takes is the response format only", agents::schema_as_response_format(&f)).await;
+            t.case("an answer that does not parse ends done, unstructured", agents::schema_unparsed_answer(&f)).await;
             t.case("a requested summary leaves the person's messages, then the summary", requested_history(&f)).await;
         }
         "pi" => {

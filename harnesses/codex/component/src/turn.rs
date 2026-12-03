@@ -45,6 +45,7 @@ use crate::codex::models::{content_text, ContentItem, ResponseItem};
 use crate::codex::{BASE_INSTRUCTIONS, TOOL_OUTPUT_POLICY};
 use crate::host::{self, Deltas, SampleError};
 use crate::session::{self, Compacted, Conversation, Input, Journal, KnownTools, Outcome, TurnError};
+use crate::structured::{instruction, minified, structured};
 
 /// Where a run's progress goes. Every method returns false once the reader
 /// has gone away, which stops the run.
@@ -370,6 +371,9 @@ struct Turn<'a, S: Sink> {
     tools: Vec<tt::ToolDef>,
     known: KnownTools,
     schema: Option<String>,
+    /// The provider takes the schema as the response format, so the system
+    /// prompt does not repeat it.
+    native: bool,
     effort: Option<llm::Effort>,
     trace_parent: Option<String>,
     limits: Limits,
@@ -499,7 +503,8 @@ impl<S: Sink> Turn<'_, S> {
     async fn sample(&mut self) -> Result<host::Sampled, SampleError> {
         let prompt = self.history.for_prompt();
         let messages = host::to_messages(&self.system, &prompt);
-        let options = host::chat_options(&self.tools, self.schema.as_deref(), self.effort, self.trace_parent.clone());
+        let format = self.schema.as_deref().filter(|_| self.native).map(minified);
+        let options = host::chat_options(&self.tools, format.as_deref(), self.effort, self.trace_parent.clone());
         host::sample(messages, options, &mut *self.sink).await
     }
 
@@ -617,7 +622,7 @@ impl<S: Sink> Turn<'_, S> {
         };
         self.tools = offer(&self.tools, listed);
         self.known = known_tools(&self.tools);
-        self.system = system_prompt(self.instructions.as_deref(), self.schema.as_deref(), &self.tools);
+        self.system = system_prompt(self.instructions.as_deref(), self.schema.as_deref(), self.native, &self.tools);
     }
 
     async fn turn(&mut self) -> Result<Finish, Stop> {
@@ -753,21 +758,6 @@ fn not_an_object(arguments: &str) -> Option<String> {
     }
 }
 
-/// The reply as JSON, with a fenced code block around it taken off. Whether
-/// it satisfies the schema is the driver's to check.
-fn structured(answer: &str) -> Result<String, String> {
-    let trimmed = answer.trim();
-    let inner = trimmed
-        .strip_prefix("```json")
-        .or_else(|| trimmed.strip_prefix("```"))
-        .and_then(|s| s.strip_suffix("```"))
-        .unwrap_or(trimmed)
-        .trim();
-    serde_json::from_str::<Value>(inner)
-        .map(|_| inner.to_string())
-        .map_err(|e| format!("the reply did not match the schema: not JSON ({e})"))
-}
-
 /// A note for sessions whose tools can only read, so the model says it
 /// cannot make a change instead of writing as if it had. Small models ignore
 /// the general rule in the base prompt; a statement about this session's
@@ -819,17 +809,13 @@ fn known_tools(tools: &[tt::ToolDef]) -> KnownTools {
 
 /// The system prompt: the driver's instructions, Codex's base instructions,
 /// the note for sessions whose tools only read, and the schema the answer
-/// must satisfy.
-fn system_prompt(instructions: Option<&str>, schema: Option<&str>, tools: &[tt::ToolDef]) -> Vec<String> {
+/// must satisfy: the schema itself, or one line when the provider holds it.
+fn system_prompt(instructions: Option<&str>, schema: Option<&str>, native: bool, tools: &[tt::ToolDef]) -> Vec<String> {
     let mut system = Vec::new();
     system.extend(instructions.map(str::to_string));
     system.push(BASE_INSTRUCTIONS.to_string());
     system.extend(read_only_note(tools));
-    if let Some(s) = schema {
-        system.push(format!(
-            "Your final answer must be only a JSON value that satisfies this JSON Schema, with no other text: {s}"
-        ));
-    }
+    system.extend(schema.map(|s| instruction(s, native)));
     system
 }
 
@@ -849,7 +835,8 @@ pub async fn work(sink: &mut impl Sink, req: &TurnRequest, acc: Accepted) -> End
     // The host's tools in its order, then the plan tool.
     let tools = offer(&[], listed);
     let known = known_tools(&tools);
-    let system = system_prompt(req.instructions.as_deref(), req.schema.as_deref(), &tools);
+    let native = req.schema.is_some() && host::takes_json_schema().await;
+    let system = system_prompt(req.instructions.as_deref(), req.schema.as_deref(), native, &tools);
     let auto_compact_limit = host::context_length().await.map(|w| i64::from(w) * 9 / 10);
     let mut turn = Turn {
         known,
@@ -861,6 +848,7 @@ pub async fn work(sink: &mut impl Sink, req: &TurnRequest, acc: Accepted) -> End
         system,
         instructions: req.instructions.clone(),
         schema: req.schema.clone(),
+        native,
         effort: req.effort,
         trace_parent: req.trace_parent.clone(),
         limits: Limits { max_steps: req.max_steps, max_total_tokens: req.max_total_tokens, deadline },
@@ -913,16 +901,10 @@ pub async fn work(sink: &mut impl Sink, req: &TurnRequest, acc: Accepted) -> End
                     _ => None,
                 })
                 .collect::<String>();
+            // An answer that does not parse is returned with no structured
+            // value, for the driver to judge against its schema.
             let structured = match &req.schema {
-                Some(_) if finish == Finish::Done => match structured(&answer) {
-                    Ok(s) => Some(s),
-                    Err(message) => {
-                        let failure = Failure { case: "output-rejected", message, host: None };
-                        let steps = vec![error_step(&failure.message, run)];
-                        close(steps, vec![session::run_result(run, "failed", None, Some(failure.case))]).await;
-                        return Ended::Failed(failure);
-                    }
-                },
+                Some(_) if finish == Finish::Done => structured(&answer),
                 _ => None,
             };
             journal.settle(&history, base).await;
@@ -971,7 +953,7 @@ mod tests {
         let before = offer(&[], listed(&["read", "grep"]));
         let after = offer(&before, listed(&["grep", "read"]));
         assert_eq!(format!("{before:?}"), format!("{after:?}"));
-        assert_eq!(system_prompt(Some("i"), None, &before), system_prompt(Some("i"), None, &after));
+        assert_eq!(system_prompt(Some("i"), None, false, &before), system_prompt(Some("i"), None, false, &after));
     }
 
     #[test]
@@ -1000,7 +982,7 @@ mod tests {
         let after = offer(&before, now);
         assert!(read_only_note(&before).is_some());
         assert!(read_only_note(&after).is_none());
-        assert_ne!(system_prompt(None, None, &before), system_prompt(None, None, &after));
+        assert_ne!(system_prompt(None, None, false, &before), system_prompt(None, None, false, &after));
     }
 
     #[test]

@@ -362,6 +362,16 @@ pub async fn context_length() -> Option<u32> {
     models::describe(MODEL_ALIAS.to_string()).await.ok().and_then(|d| d.context_length)
 }
 
+/// Whether the host reports that the model takes a JSON Schema as its
+/// response format. Unknown counts as no.
+pub async fn takes_json_schema() -> bool {
+    models::describe(MODEL_ALIAS.to_string())
+        .await
+        .ok()
+        .and_then(|d| d.response_formats)
+        .is_some_and(|f| f.contains(llm::ResponseFormats::JSON_SCHEMA))
+}
+
 /// Why a model call did not produce a reply.
 #[derive(Debug, Clone)]
 pub enum SampleError {
@@ -439,6 +449,8 @@ pub async fn sample(
     Ok(Sampled { completion })
 }
 
+/// `schema` is the response format's schema: the run's, when the model takes
+/// one, and none otherwise.
 pub fn chat_options(
     tools: &[tt::ToolDef],
     schema: Option<&str>,
@@ -458,7 +470,10 @@ pub fn chat_options(
         logit_bias: Vec::new(),
         seed: None,
         stop: Vec::new(),
-        // Codex's `text.format` json_schema, when the driver set one.
+        // Codex's `text.format` json_schema, when the driver set one and the
+        // model takes it. A keyword the provider cannot enforce is adapted
+        // and reported (`on-unrepresentable` below); the driver checks the
+        // full schema.
         response_format: match schema {
             Some(s) => llm::ResponseFormat::JsonSchema(s.to_string()),
             None => llm::ResponseFormat::Text,
