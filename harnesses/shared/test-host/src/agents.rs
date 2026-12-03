@@ -580,6 +580,32 @@ pub(crate) async fn schema_as_response_format(f: &Fixture) -> Result<()> {
     Ok(())
 }
 
+/// A provider that cannot enforce the schema answers `invalid-options`: the
+/// call is made again, with a text response format and the schema in the
+/// system instructions, and the answer still comes back structured.
+pub(crate) async fn schema_refused_falls_back(f: &Fixture) -> Result<()> {
+    {
+        let mut agent = f.agent();
+        agent.response_formats = Some(host::types::ResponseFormats::JSON_SCHEMA);
+        agent.refuse_json_schema = true;
+    }
+    let ran = f.run("s4", r#"json {"ok": true}"#, Some(SCHEMA)).await;
+    {
+        let mut agent = f.agent();
+        agent.response_formats = None;
+        agent.refuse_json_schema = false;
+    }
+    let (_, outcome) = started(ran?)?;
+    ensure!(outcome.structured.as_deref() == Some(r#"{"ok": true}"#), "structured: {:?}", outcome.structured);
+    let agent = f.agent();
+    let [.., refused, retried] = agent.chats.as_slice() else { bail!("expected two model calls") };
+    ensure!(matches!(refused.response_format, host::types::ResponseFormat::JsonSchema(_)), "first: {:?}", refused.response_format);
+    ensure!(matches!(retried.response_format, host::types::ResponseFormat::Text), "retry: {:?}", retried.response_format);
+    let times: usize = system_texts(retried).iter().map(|s| s.matches(MINIFIED).count()).sum();
+    ensure!(times == 1, "the retry carries the minified schema {times} times");
+    Ok(())
+}
+
 /// An answer that does not parse as JSON is the driver's to judge: the run
 /// ends done, recorded as done, with the reply and no structured value.
 pub(crate) async fn schema_unparsed_answer(f: &Fixture) -> Result<()> {

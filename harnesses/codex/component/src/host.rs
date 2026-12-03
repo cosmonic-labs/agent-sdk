@@ -471,9 +471,8 @@ pub fn chat_options(
         seed: None,
         stop: Vec::new(),
         // Codex's `text.format` json_schema, when the driver set one and the
-        // model takes it. A keyword the provider cannot enforce is adapted
-        // and reported (`on-unrepresentable` below); the driver checks the
-        // full schema.
+        // model takes it. A schema the provider cannot enforce is refused
+        // (`invalid-options`), and the turn falls back to the system prompt.
         response_format: match schema {
             Some(s) => llm::ResponseFormat::JsonSchema(s.to_string()),
             None => llm::ResponseFormat::Text,

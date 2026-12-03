@@ -71,6 +71,7 @@ import {
     lastHostFailure,
     overflowed,
     resolved,
+    schemaInstruction,
     setResponseSchema,
     setTraceParent,
     takesJsonSchema,
@@ -286,11 +287,7 @@ function modelFailure(m: Reply) {
 // the response format (`native`), one line says what the answer is;
 // otherwise the schema goes in once, minified.
 function runInstructions(req: RunRequest, native: boolean): SystemMessage | null {
-    const schema = !req.schema
-        ? null
-        : native
-          ? 'Your final answer must be only the JSON value the response format asks for, with no other text.'
-          : `Your final answer must be only a JSON value that satisfies this JSON Schema, with no other text: ${minified(req.schema)}`;
+    const schema = req.schema ? schemaInstruction(minified(req.schema), native) : null;
     const text = [req.instructions, schema].filter(Boolean).join('\n\n');
     return text ? { role: 'system', content: text, timestamp: Date.now() } : null;
 }

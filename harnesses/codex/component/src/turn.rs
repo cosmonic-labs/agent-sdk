@@ -501,11 +501,23 @@ impl<S: Sink> Turn<'_, S> {
     }
 
     async fn sample(&mut self) -> Result<host::Sampled, SampleError> {
-        let prompt = self.history.for_prompt();
-        let messages = host::to_messages(&self.system, &prompt);
-        let format = self.schema.as_deref().filter(|_| self.native).map(minified);
-        let options = host::chat_options(&self.tools, format.as_deref(), self.effort, self.trace_parent.clone());
-        host::sample(messages, options, &mut *self.sink).await
+        loop {
+            let prompt = self.history.for_prompt();
+            let messages = host::to_messages(&self.system, &prompt);
+            let format = self.schema.as_deref().filter(|_| self.native).map(minified);
+            let options = host::chat_options(&self.tools, format.as_deref(), self.effort, self.trace_parent.clone());
+            match host::sample(messages, options, &mut *self.sink).await {
+                // The provider cannot enforce the schema as a response format:
+                // the system prompt carries it for the rest of the run, and the
+                // call is made again. The schema is never cut down to fit.
+                Err(SampleError::Refused(llm::RequestError::InvalidOptions(why))) if self.native => {
+                    eprintln!("codex-agent: the schema is not usable as the response format ({why}); the system prompt carries it instead");
+                    self.native = false;
+                    self.system = system_prompt(self.instructions.as_deref(), self.schema.as_deref(), false, &self.tools);
+                }
+                sampled => return sampled,
+            }
+        }
     }
 
     /// Run the function calls of one reply, in order. Upstream runs calls to

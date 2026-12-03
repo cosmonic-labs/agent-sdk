@@ -272,9 +272,9 @@ async fn work(events: &mut Events, req: &Request, acc: &mut Accepted) -> Result<
     let mut offered = Offered::default();
     // With a schema, the provider enforces it as the response format when the
     // model takes one; otherwise the instructions carry it.
-    let native = req.schema.is_some() && takes_json_schema().await;
-    let instructions = instructions(req, native);
-    let format = match &req.schema {
+    let mut native = req.schema.is_some() && takes_json_schema().await;
+    let mut instructions = instructions(req, native);
+    let mut format = match &req.schema {
         Some(s) if native => ResponseFormat::JsonSchema(minified(s)),
         _ => ResponseFormat::Text,
     };
@@ -360,6 +360,16 @@ async fn work(events: &mut Events, req: &Request, acc: &mut Accepted) -> Result<
                 if !shortened && !last && acc.conversation.halve() =>
             {
                 shortened = true;
+                continue;
+            }
+            // The provider cannot enforce the schema as a response format:
+            // carry it in the instructions for the rest of the run, and make
+            // the call again. A refused call made no model call.
+            Answer::Refused(RequestError::InvalidOptions(_)) if native => {
+                native = false;
+                instructions = self::instructions(req, false);
+                format = ResponseFormat::Text;
+                counts.steps -= 1;
                 continue;
             }
             Answer::Refused(e) => return Err(Failure::Refused(e)),
