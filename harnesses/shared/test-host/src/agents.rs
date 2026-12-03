@@ -587,13 +587,13 @@ pub(crate) async fn schema_refused_falls_back(f: &Fixture) -> Result<()> {
     {
         let mut agent = f.agent();
         agent.response_formats = Some(host::types::ResponseFormats::JSON_SCHEMA);
-        agent.refuse_json_schema = true;
+        agent.refuse_schema_with = Some("");
     }
     let ran = f.run("s4", r#"json {"ok": true}"#, Some(SCHEMA)).await;
     {
         let mut agent = f.agent();
         agent.response_formats = None;
-        agent.refuse_json_schema = false;
+        agent.refuse_schema_with = None;
     }
     let (_, outcome) = started(ran?)?;
     ensure!(outcome.structured.as_deref() == Some(r#"{"ok": true}"#), "structured: {:?}", outcome.structured);
@@ -616,5 +616,125 @@ pub(crate) async fn schema_unparsed_answer(f: &Fixture) -> Result<()> {
     let agent = f.agent();
     let result = agent.entries.iter().rev().find(|e| e.kind == "agent.run-result.v1").context("no run result")?;
     ensure!(result.json()["outcome"] == "done", "run result: {}", result.json());
+    Ok(())
+}
+
+/// Run `text` with `schema`, the model taking a JSON Schema response format,
+/// and the provider refusing a schema that contains `refuse` (any, when
+/// empty).
+async fn run_native(f: &Fixture, id: &str, text: &str, schema: &str, refuse: Option<&'static str>) -> Result<Ran> {
+    {
+        let mut agent = f.agent();
+        agent.response_formats = Some(host::types::ResponseFormats::JSON_SCHEMA);
+        agent.refuse_schema_with = refuse;
+    }
+    let ran = f.run(id, text, Some(schema)).await;
+    let mut agent = f.agent();
+    agent.response_formats = None;
+    agent.refuse_schema_with = None;
+    ran
+}
+
+/// A provider that refuses the schema for a size limit takes it once the
+/// harness removes its size and range keywords: the next call's response
+/// format is the schema without them.
+pub(crate) async fn schema_limits_dropped(f: &Fixture) -> Result<()> {
+    let chats = f.agent().chats.len();
+    let schema = r#"{"type":"object","properties":{"a":{"type":"string","maxLength":5}}}"#;
+    let (_, outcome) = started(run_native(f, "s5", r#"json {"a": "x"}"#, schema, Some("maxLength")).await?)?;
+    ensure!(outcome.structured.as_deref() == Some(r#"{"a": "x"}"#), "structured: {:?}", outcome.structured);
+    let agent = f.agent();
+    let formats: Vec<_> = agent.chats[chats..].iter().map(|c| &c.response_format).collect();
+    ensure!(
+        matches!(formats.as_slice(), [
+            host::types::ResponseFormat::JsonSchema(full),
+            host::types::ResponseFormat::JsonSchema(fewer),
+        ] if full.contains("maxLength") && fewer == r#"{"type":"object","properties":{"a":{"type":"string"}}}"#),
+        "formats: {formats:?}"
+    );
+    Ok(())
+}
+
+/// After a fallback, every later call in the run sends text: one refused
+/// call, then a tool call and the answer, both without a schema format.
+pub(crate) async fn schema_fallback_lasts(f: &Fixture) -> Result<()> {
+    let chats = f.agent().chats.len();
+    let (_, outcome) = started(run_native(f, "s6", "echo hi", SCHEMA, Some("")).await?)?;
+    ensure!(outcome.counts.tool_calls == 1, "counts: {:?}", outcome.counts);
+    let agent = f.agent();
+    let formats: Vec<_> = agent.chats[chats..].iter().map(|c| &c.response_format).collect();
+    ensure!(
+        matches!(formats.as_slice(), [
+            host::types::ResponseFormat::JsonSchema(_),
+            host::types::ResponseFormat::Text,
+            host::types::ResponseFormat::Text,
+        ]),
+        "formats: {formats:?}"
+    );
+    Ok(())
+}
+
+/// A native schema still lets the model call tools: each call carries the
+/// schema format, and the tool runs.
+pub(crate) async fn schema_native_tool_call(f: &Fixture) -> Result<()> {
+    let chats = f.agent().chats.len();
+    let (_, outcome) = started(run_native(f, "s7", "echo native", SCHEMA, None).await?)?;
+    ensure!(outcome.counts.tool_calls == 1, "counts: {:?}", outcome.counts);
+    let agent = f.agent();
+    ensure!(agent.chats.len() - chats == 2, "two model calls");
+    ensure!(
+        agent.chats[chats..].iter().all(|c| matches!(c.response_format, host::types::ResponseFormat::JsonSchema(_))),
+        "every call carries the schema"
+    );
+    Ok(())
+}
+
+/// An answer that did not parse stays in the conversation: the next run's
+/// model call sees it, so a correction can refer to it. Runs after
+/// `schema_unparsed_answer`.
+pub(crate) async fn schema_unparsed_kept(f: &Fixture) -> Result<()> {
+    let chats = f.agent().chats.len();
+    started(f.run("s8", "please correct your last answer", None).await?)?;
+    let agent = f.agent();
+    let chat = agent.chats.get(chats).context("no model call")?;
+    ensure!(
+        chat.messages.iter().any(|m| matches!(m, Message::Assistant(a) if format!("{a:?}").contains("Reply to: not json"))),
+        "the earlier answer is not in the conversation"
+    );
+    Ok(())
+}
+
+/// A summary made during a run with a schema is not the run's answer: it
+/// carries no schema format, and its instructions neither the schema nor
+/// the line about the response format.
+pub(crate) async fn schema_not_in_summary(f: &Fixture) -> Result<()> {
+    let chats = f.agent().chats.len();
+    f.agent().context_length = Some(400);
+    let ran = run_native(f, "s9", r#"json {"ok": true}"#, SCHEMA, None).await;
+    f.agent().context_length = None;
+    started(ran?)?;
+    let agent = f.agent();
+    let summary = agent.chats[chats..]
+        .iter()
+        .find(|c| host::summary_request(&c.messages).is_some())
+        .context("no summary call")?;
+    ensure!(matches!(summary.response_format, host::types::ResponseFormat::Text), "format: {:?}", summary.response_format);
+    ensure!(
+        !system_texts(summary).iter().any(|s| s.contains("response format asks for") || s.contains(MINIFIED)),
+        "the summary's instructions carry the schema"
+    );
+    Ok(())
+}
+
+/// A fallback writes the schema into the instructions exactly as given:
+/// `$` sequences and large numbers come through unchanged.
+pub(crate) async fn schema_fallback_literal(f: &Fixture) -> Result<()> {
+    let schema = r#"{ "type": "object", "properties": { "a": { "const": "$$ $& $1" }, "n": { "const": 9007199254740993 } } }"#;
+    let written = r#"{"type":"object","properties":{"a":{"const":"$$ $& $1"},"n":{"const":9007199254740993}}}"#;
+    started(run_native(f, "s10", r#"json {"a": "$$ $& $1", "n": 9007199254740993}"#, schema, Some("")).await?)?;
+    let agent = f.agent();
+    let retried = agent.chats.last().context("no model call")?;
+    let times: usize = system_texts(retried).iter().map(|s| s.matches(written).count()).sum();
+    ensure!(times == 1, "the schema is in the instructions {times} times as written");
     Ok(())
 }

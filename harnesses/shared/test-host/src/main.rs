@@ -36,23 +36,27 @@ async fn main() -> Result<()> {
             t.case("a freeform tool gets the model's raw text unchanged", freeform(&f)).await;
             t.case("a refused model call fails the run, recorded", refused(&f)).await;
             t.case("pre-turn compaction at 90% of the window", compaction(&f)).await;
-            t.case("a schema goes in the instructions once, minified", agents::schema_in_instructions(&f)).await;
-            t.case("a schema the model takes is the response format only", agents::schema_as_response_format(&f)).await;
-            t.case("a schema the provider refuses falls back to the instructions", agents::schema_refused_falls_back(&f)).await;
-            t.case("an answer that does not parse ends done, unstructured", agents::schema_unparsed_answer(&f)).await;
             t.case("a requested summary leaves the person's messages, then the summary", requested_history(&f)).await;
         }
         "pi" => {
             contract_suite(&mut t, &contract, Covers::BeforeLatestExchange).await;
             t.case("past 90% of the window a run compacts and streams compacted", agents::auto_threshold(&contract)).await;
             t.case("one exchange has nothing to summarize: done, silent", agents::requested_after_one_exchange(&f)).await;
-            t.case("a schema goes in the instructions once, minified", agents::schema_in_instructions(&f)).await;
-            t.case("a schema the model takes is the response format only", agents::schema_as_response_format(&f)).await;
-            t.case("a schema the provider refuses falls back to the instructions", agents::schema_refused_falls_back(&f)).await;
-            t.case("an answer that does not parse ends done, unstructured", agents::schema_unparsed_answer(&f)).await;
         }
         other => bail!("no suite for {other}; {usage}"),
     }
+    // The schema cases' own session.
+    let schemas = Fixture::new(&path)?;
+    t.case("a schema goes in the instructions once, minified", agents::schema_in_instructions(&schemas)).await;
+    t.case("a schema the model takes is the response format only", agents::schema_as_response_format(&schemas)).await;
+    t.case("a schema the provider refuses falls back to the instructions", agents::schema_refused_falls_back(&schemas)).await;
+    t.case("a schema refused for its limits is retried without them", agents::schema_limits_dropped(&schemas)).await;
+    t.case("a fallback lasts for the rest of the run", agents::schema_fallback_lasts(&schemas)).await;
+    t.case("a native schema still allows tool calls", agents::schema_native_tool_call(&schemas)).await;
+    t.case("an answer that does not parse ends done, unstructured", agents::schema_unparsed_answer(&schemas)).await;
+    t.case("an answer that did not parse stays in the conversation", agents::schema_unparsed_kept(&schemas)).await;
+    t.case("a fallback writes the schema as given", agents::schema_fallback_literal(&schemas)).await;
+    t.case("a summary during a schema run carries no schema", agents::schema_not_in_summary(&schemas)).await;
     let unknown = Fixture::new(&path)?;
     t.case("an unknown tool outcome ends the run, and nothing is called again", agents::unknown_outcome_stops(&unknown)).await;
     let relist = Fixture::new(&path)?;
