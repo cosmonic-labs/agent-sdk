@@ -550,7 +550,7 @@ async fn refused_schema(f: &Fixture) -> Result<()> {
     {
         let mut host = f.host();
         host.response_formats = Some(host::types::ResponseFormats::JSON_SCHEMA);
-        host.refuse_json_schema = true;
+        host.refuse_schema_with = Some("");
     }
     let ask = Ask {
         schema: Some(r#"{ "type": "object" }"#),
@@ -560,13 +560,18 @@ async fn refused_schema(f: &Fixture) -> Result<()> {
     {
         let mut host = f.host();
         host.response_formats = None;
-        host.refuse_json_schema = false;
+        host.refuse_schema_with = None;
     }
     let (_, outcome) = started(ran?)?;
     ensure!(
         outcome.structured.is_some(),
         "structured: {:?}",
         outcome.structured
+    );
+    ensure!(
+        outcome.counts.steps == 1,
+        "the refused call is not a step: {:?}",
+        outcome.counts
     );
     let host = f.host();
     let [.., refused, asked] = host.chats.as_slice() else {
@@ -588,6 +593,129 @@ async fn refused_schema(f: &Fixture) -> Result<()> {
     ensure!(
         matches!(&asked.messages[0], Message::System(s) if s.contains(r#"{"type":"object"}"#)),
         "the retry's instructions do not carry the schema"
+    );
+    Ok(())
+}
+
+/// Run `ask` with the model taking a JSON Schema response format, and the
+/// provider refusing a schema that contains `refuse` (any, when empty).
+async fn with_native(f: &Fixture, refuse: Option<&'static str>, ask: Ask<'_>) -> Result<Ran> {
+    {
+        let mut host = f.host();
+        host.response_formats = Some(host::types::ResponseFormats::JSON_SCHEMA);
+        host.refuse_schema_with = refuse;
+    }
+    let ran = f.run(ask).await;
+    let mut host = f.host();
+    host.response_formats = None;
+    host.refuse_schema_with = None;
+    ran
+}
+
+/// A provider that refuses the schema for a size limit takes it once the
+/// harness removes its size and range keywords: the response format stays
+/// a JSON Schema, without them.
+async fn refused_limits(f: &Fixture) -> Result<()> {
+    let chats = f.host().chats.len();
+    let ask = Ask {
+        schema: Some(r#"{"type":"object","properties":{"a":{"type":"string","maxLength":5}}}"#),
+        ..Ask::new("r5e", "json with limits")
+    };
+    let (_, outcome) = started(with_native(f, Some("maxLength"), ask).await?)?;
+    ensure!(
+        outcome.structured.is_some(),
+        "structured: {:?}",
+        outcome.structured
+    );
+    let host = f.host();
+    let formats: Vec<_> = host.chats[chats..]
+        .iter()
+        .map(|c| &c.response_format)
+        .collect();
+    ensure!(
+        matches!(formats.as_slice(), [
+            host::types::ResponseFormat::JsonSchema(full),
+            host::types::ResponseFormat::JsonSchema(fewer),
+        ] if full.contains("maxLength") && fewer == r#"{"type":"object","properties":{"a":{"type":"string"}}}"#),
+        "formats: {formats:?}"
+    );
+    Ok(())
+}
+
+/// After a fallback, every later call in the run sends text: one refused
+/// call, then a tool call and the answer, both without a schema format.
+async fn fallback_persists(f: &Fixture) -> Result<()> {
+    let chats = f.host().chats.len();
+    let ask = Ask {
+        schema: Some(r#"{"type": "object"}"#),
+        ..Ask::new("r5f", "echo hi")
+    };
+    let (_, outcome) = started(with_native(f, Some(""), ask).await?)?;
+    ensure!(
+        outcome.counts.tool_calls == 1 && outcome.counts.steps == 2,
+        "counts: {:?}",
+        outcome.counts
+    );
+    let host = f.host();
+    let formats: Vec<_> = host.chats[chats..]
+        .iter()
+        .map(|c| &c.response_format)
+        .collect();
+    ensure!(
+        matches!(
+            formats.as_slice(),
+            [
+                host::types::ResponseFormat::JsonSchema(_),
+                host::types::ResponseFormat::Text,
+                host::types::ResponseFormat::Text,
+            ]
+        ),
+        "formats: {formats:?}"
+    );
+    Ok(())
+}
+
+/// A native schema still lets the model call tools: every call carries the
+/// schema format, and the tool runs.
+async fn native_tool_call(f: &Fixture) -> Result<()> {
+    let chats = f.host().chats.len();
+    let ask = Ask {
+        schema: Some(r#"{"type": "object"}"#),
+        ..Ask::new("r5g", "echo native")
+    };
+    let (_, outcome) = started(with_native(f, None, ask).await?)?;
+    ensure!(
+        outcome.counts.tool_calls == 1,
+        "counts: {:?}",
+        outcome.counts
+    );
+    let host = f.host();
+    ensure!(host.chats.len() - chats == 2, "two model calls");
+    ensure!(
+        host.chats[chats..].iter().all(|c| matches!(
+            c.response_format,
+            host::types::ResponseFormat::JsonSchema(_)
+        )),
+        "every call carries the schema"
+    );
+    Ok(())
+}
+
+/// An answer that did not parse stays in the conversation: the next run's
+/// model call sees it, so a correction can refer to it.
+async fn unparsed_kept(f: &Fixture) -> Result<()> {
+    let chats = f.host().chats.len();
+    started(
+        f.run(Ask::new("r5h", "please correct your last answer"))
+            .await?,
+    )?;
+    let host = f.host();
+    let asked = host.chats.get(chats).context("no model call")?;
+    ensure!(
+        asked.messages.iter().any(
+            |m| matches!(m, Message::Assistant(a) if format!("{a:?}").contains("Sure! Here it is"))
+        ),
+        "the earlier answer is not in the conversation"
     );
     Ok(())
 }
@@ -912,7 +1040,10 @@ async fn main() -> Result<()> {
         .nth(1)
         .unwrap_or_else(|| "../target/wasm32-wasip2/release/minimal_agent.wasm".into());
     let f = Fixture::new(&path)?;
-    let checks: [(&str, _); 17] = [
+    // The schema cases' own session, so their runs leave the others'
+    // conversation as it was.
+    let schemas = Fixture::new(&path)?;
+    let checks: [(&str, _); 21] = [
         ("a run with a tool call", tool_turn(&f).await),
         ("the next run continues", second_turn(&f).await),
         ("a repeated run id is a duplicate", duplicate(&f).await),
@@ -922,15 +1053,31 @@ async fn main() -> Result<()> {
         ("a schema gives a structured reply", schema(&f).await),
         (
             "a native schema is the response format",
-            native_schema(&f).await,
+            native_schema(&schemas).await,
         ),
         (
             "a refused schema falls back to the instructions",
-            refused_schema(&f).await,
+            refused_schema(&schemas).await,
+        ),
+        (
+            "a schema refused for its limits is retried without them",
+            refused_limits(&schemas).await,
+        ),
+        (
+            "a fallback lasts for the rest of the run",
+            fallback_persists(&schemas).await,
+        ),
+        (
+            "a native schema still allows tool calls",
+            native_tool_call(&schemas).await,
         ),
         (
             "an answer that does not parse ends done",
-            unparsed(&f).await,
+            unparsed(&schemas).await,
+        ),
+        (
+            "an answer that did not parse stays in the conversation",
+            unparsed_kept(&schemas).await,
         ),
         ("a paused reply is continued", paused(&f).await),
         ("a freeform tool gets its text", freeform(&f).await),

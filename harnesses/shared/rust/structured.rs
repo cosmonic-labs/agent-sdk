@@ -46,6 +46,231 @@ pub(crate) fn minified(schema: &str) -> String {
     out
 }
 
+/// Size and range keywords a provider's constrained decoding often cannot
+/// enforce.
+const LIMITS: &[&str] = &[
+    "minLength",
+    "maxLength",
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "multipleOf",
+    "minItems",
+    "maxItems",
+    "minProperties",
+    "maxProperties",
+    "minContains",
+    "maxContains",
+];
+
+/// The schema, minified, without its size and range keywords, or none when
+/// it has none to remove (or is not JSON). Only keywords in a schema
+/// position are removed: a property named `maxLength`, or a value inside
+/// `enum`, `const` or `default`, stays. Every other token is kept as written,
+/// numbers included. For a harness's own retry after `invalid-options`; the
+/// driver still validates the full schema.
+pub(crate) fn without_limits(schema: &str) -> Option<String> {
+    let mut parser = Parser {
+        s: schema.as_bytes(),
+        at: 0,
+    };
+    let mut value = parser.value()?;
+    parser.skip_ws();
+    if parser.at != parser.s.len() {
+        return None;
+    }
+    let mut removed = false;
+    strip(&mut value, schema, &mut removed);
+    removed.then(|| {
+        let mut out = String::with_capacity(schema.len());
+        value.write(schema, &mut out);
+        out
+    })
+}
+
+/// A JSON value as spans of the source text, so it is written back as it was.
+enum Raw {
+    Object(Vec<((usize, usize), Raw)>),
+    Array(Vec<Raw>),
+    Token(usize, usize),
+}
+
+impl Raw {
+    fn write(&self, src: &str, out: &mut String) {
+        match self {
+            Raw::Token(a, b) => out.push_str(&src[*a..*b]),
+            Raw::Array(items) => {
+                out.push('[');
+                for (n, item) in items.iter().enumerate() {
+                    if n > 0 {
+                        out.push(',');
+                    }
+                    item.write(src, out);
+                }
+                out.push(']');
+            }
+            Raw::Object(members) => {
+                out.push('{');
+                for (n, ((a, b), value)) in members.iter().enumerate() {
+                    if n > 0 {
+                        out.push(',');
+                    }
+                    out.push_str(&src[*a..*b]);
+                    out.push(':');
+                    value.write(src, out);
+                }
+                out.push('}');
+            }
+        }
+    }
+}
+
+struct Parser<'a> {
+    s: &'a [u8],
+    at: usize,
+}
+
+impl Parser<'_> {
+    fn skip_ws(&mut self) {
+        while self
+            .s
+            .get(self.at)
+            .is_some_and(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r'))
+        {
+            self.at += 1;
+        }
+    }
+
+    fn string(&mut self) -> Option<(usize, usize)> {
+        let start = self.at;
+        if self.s.get(self.at) != Some(&b'"') {
+            return None;
+        }
+        self.at += 1;
+        loop {
+            match self.s.get(self.at)? {
+                b'\\' => self.at += 2,
+                b'"' => {
+                    self.at += 1;
+                    return Some((start, self.at));
+                }
+                _ => self.at += 1,
+            }
+        }
+    }
+
+    fn value(&mut self) -> Option<Raw> {
+        self.skip_ws();
+        match self.s.get(self.at)? {
+            b'{' => {
+                self.at += 1;
+                let mut members = Vec::new();
+                self.skip_ws();
+                if self.s.get(self.at) == Some(&b'}') {
+                    self.at += 1;
+                    return Some(Raw::Object(members));
+                }
+                loop {
+                    self.skip_ws();
+                    let key = self.string()?;
+                    self.skip_ws();
+                    if self.s.get(self.at) != Some(&b':') {
+                        return None;
+                    }
+                    self.at += 1;
+                    members.push((key, self.value()?));
+                    self.skip_ws();
+                    match self.s.get(self.at)? {
+                        b',' => self.at += 1,
+                        b'}' => {
+                            self.at += 1;
+                            return Some(Raw::Object(members));
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+            b'[' => {
+                self.at += 1;
+                let mut items = Vec::new();
+                self.skip_ws();
+                if self.s.get(self.at) == Some(&b']') {
+                    self.at += 1;
+                    return Some(Raw::Array(items));
+                }
+                loop {
+                    items.push(self.value()?);
+                    self.skip_ws();
+                    match self.s.get(self.at)? {
+                        b',' => self.at += 1,
+                        b']' => {
+                            self.at += 1;
+                            return Some(Raw::Array(items));
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+            b'"' => self.string().map(|(a, b)| Raw::Token(a, b)),
+            _ => {
+                let start = self.at;
+                while self.s.get(self.at).is_some_and(|c| {
+                    !matches!(c, b',' | b']' | b'}' | b' ' | b'\t' | b'\n' | b'\r')
+                }) {
+                    self.at += 1;
+                }
+                (self.at > start).then_some(Raw::Token(start, self.at))
+            }
+        }
+    }
+}
+
+/// Remove the limits from a schema and from the schemas inside it. Keys are
+/// compared as written: a keyword spelled with escapes is left alone, and the
+/// provider refuses it again.
+fn strip(schema: &mut Raw, src: &str, removed: &mut bool) {
+    let Raw::Object(members) = schema else { return };
+    let name = |k: &(usize, usize)| &src[k.0 + 1..k.1 - 1];
+    let before = members.len();
+    members.retain(|(k, _)| !LIMITS.contains(&name(k)));
+    *removed |= members.len() != before;
+    for (k, value) in members.iter_mut() {
+        match name(k) {
+            // A schema, or (`items` in older drafts) a list of them.
+            "items"
+            | "additionalItems"
+            | "additionalProperties"
+            | "unevaluatedItems"
+            | "unevaluatedProperties"
+            | "contains"
+            | "propertyNames"
+            | "not"
+            | "if"
+            | "then"
+            | "else" => match value {
+                Raw::Array(items) => items.iter_mut().for_each(|s| strip(s, src, removed)),
+                other => strip(other, src, removed),
+            },
+            // A list of schemas.
+            "prefixItems" | "allOf" | "anyOf" | "oneOf" => {
+                if let Raw::Array(items) = value {
+                    items.iter_mut().for_each(|s| strip(s, src, removed));
+                }
+            }
+            // A map from names to schemas.
+            "properties" | "patternProperties" | "$defs" | "definitions" | "dependentSchemas" => {
+                if let Raw::Object(map) = value {
+                    map.iter_mut().for_each(|(_, s)| strip(s, src, removed));
+                }
+            }
+            // Anything else is data (`enum`, `const`, `default`, `examples`)
+            // or a keyword whose value holds no schema.
+            _ => {}
+        }
+    }
+}
+
 /// The answer as JSON, with a fenced code block around it taken off, or none
 /// when it does not parse.
 pub(crate) fn structured(answer: &str) -> Option<String> {
@@ -83,6 +308,28 @@ mod tests {
             minified(schema),
             r#"{"type":"object","properties":{"z a":{"enum":["a \" b"]},"a":{}}}"#
         );
+    }
+
+    #[test]
+    fn without_limits_removes_size_and_range_keywords_only_where_they_are_keywords() {
+        let schema = r#"{ "type": "object", "maxProperties": 3,
+            "properties": {
+                "maxLength": { "type": "string", "maxLength": 80, "enum": ["minimum"] },
+                "n": { "type": "integer", "minimum": 0, "maximum": 9007199254740993, "const": 1.50 },
+                "list": { "type": "array", "maxItems": 2, "items": { "type": "string", "minLength": 1 } }
+            },
+            "anyOf": [ { "required": ["n"], "minProperties": 1 } ]
+        }"#;
+        assert_eq!(
+            without_limits(schema).as_deref(),
+            Some(concat!(
+                r#"{"type":"object","properties":{"maxLength":{"type":"string","enum":["minimum"]},"#,
+                r#""n":{"type":"integer","const":1.50},"#,
+                r#""list":{"type":"array","items":{"type":"string"}}},"anyOf":[{"required":["n"]}]}"#
+            ))
+        );
+        assert_eq!(without_limits(r#"{"type":"object"}"#), None);
+        assert_eq!(without_limits("{not json"), None);
     }
 
     #[test]

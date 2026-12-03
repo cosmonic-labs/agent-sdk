@@ -20,7 +20,7 @@ use crate::journal::{
 use crate::model::{
     Answer, MODEL_ALIAS, answer, describe_failed, describe_refused, options, text_of,
 };
-use crate::structured::{instruction, minified, structured};
+use crate::structured::{instruction, minified, structured, without_limits};
 use crate::tools::{
     Called, Offered, call_tool, listed_tools, skip_tool, stored_result, tool_calls,
 };
@@ -273,6 +273,7 @@ async fn work(events: &mut Events, req: &Request, acc: &mut Accepted) -> Result<
     // With a schema, the provider enforces it as the response format when the
     // model takes one; otherwise the instructions carry it.
     let mut native = req.schema.is_some() && takes_json_schema().await;
+    let mut limits_dropped = false;
     let mut instructions = instructions(req, native);
     let mut format = match &req.schema {
         Some(s) if native => ResponseFormat::JsonSchema(minified(s)),
@@ -362,13 +363,23 @@ async fn work(events: &mut Events, req: &Request, acc: &mut Accepted) -> Result<
                 shortened = true;
                 continue;
             }
-            // The provider cannot enforce the schema as a response format:
-            // carry it in the instructions for the rest of the run, and make
-            // the call again. A refused call made no model call.
+            // The provider cannot enforce the schema as a response format.
+            // First try once more without its size and range keywords, which
+            // constrained decoding often cannot take; then carry the schema
+            // in the instructions for the rest of the run. The driver checks
+            // the full schema either way. A refused call made no model call.
             Answer::Refused(RequestError::InvalidOptions(_)) if native => {
-                native = false;
-                instructions = self::instructions(req, false);
-                format = ResponseFormat::Text;
+                match req.schema.as_deref().and_then(without_limits) {
+                    Some(fewer) if !limits_dropped => {
+                        limits_dropped = true;
+                        format = ResponseFormat::JsonSchema(fewer);
+                    }
+                    _ => {
+                        native = false;
+                        instructions = self::instructions(req, false);
+                        format = ResponseFormat::Text;
+                    }
+                }
                 counts.steps -= 1;
                 continue;
             }
