@@ -79,9 +79,10 @@ pub struct Host {
     /// What `describe` reports the model takes as a response format; none
     /// means unknown.
     pub response_formats: Option<types::ResponseFormats>,
-    /// Refuse a JSON Schema response format with `invalid-options`, as a
-    /// provider does when it cannot enforce the schema.
-    pub refuse_json_schema: bool,
+    /// Refuse a JSON Schema response format whose schema contains this text
+    /// (any, when empty) with `invalid-options`, as a provider does when it
+    /// cannot enforce the schema.
+    pub refuse_schema_with: Option<&'static str>,
 }
 
 impl Host {
@@ -656,11 +657,9 @@ impl<T: Send> chat::HostWithStore<T> for HasSelf<State> {
             effort: options.effort,
             response_format: options.response_format.clone(),
         });
-        if lock(&host).refuse_json_schema
-            && matches!(
-                options.response_format,
-                types::ResponseFormat::JsonSchema(_)
-            )
+        let refuse = lock(&host).refuse_schema_with;
+        if matches!((&options.response_format, refuse),
+            (types::ResponseFormat::JsonSchema(schema), Some(with)) if schema.contains(with))
         {
             return Ok(Err(RequestError::InvalidOptions(
                 "scripted: this schema cannot be enforced".into(),
