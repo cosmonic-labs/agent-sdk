@@ -822,26 +822,33 @@ A caller routes on a reported `finish` and never allows anything on it.
   plus the length of each attachment's content.
   Count it after the output shape is applied and before attachment ids are reissued.
 - The implementer decides whether an outcome matches its schema, never the child.
-  A harness that cannot read its model's answer as the structured value returns the answer as its outcome,
-  with the reply and no structured value
-  ([Build your own agent harness](../../../../docs/guides/building-a-harness.md#when-the-run-has-a-schema)),
+  `run-outcome.structured` is a candidate value (see `run-types`):
+  a harness whose model's answer does not parse returns the answer with the reply and no structured value,
   and the check above turns it into `failed(output-rejected)`.
-  For a caller, `failed(output-rejected)` means the child ran and answered in the wrong shape,
-  so a later `send` asking for a correction may succeed.
+  For a caller, `failed(output-rejected)` from a schema means the child ran and answered in the wrong shape,
+  so a later `send` asking for a correction may succeed;
+  from `max-output-bytes` or an attachment, a schema correction does not help.
   `failed(failed)` remains a failure of the child itself (7.24),
   including a harness that ends its own run with `run-error.output-rejected`.
 - When an output shape carries a schema, the implementer **should** pass it as `run-options.schema`
-  on every run it drives in the child, so the child's harness can ask its model for that shape.
-  The harness sends it as the response format (`chat-options.response-format`, case `json-schema`)
+  on each run whose outcome returns to the caller (the first run `spawn` starts, and each `send`),
+  so the child's harness can ask its model for that shape.
+  This does not cover runs a person or a trigger starts in the child.
+  Without the schema a harness returns no structured value,
+  so under a structured shape the run fails `output-rejected`.
+- A harness given a schema sends it as the response format (`chat-options.response-format`, case `json-schema`)
   when `models.describe` lists `json-schema` among the model's `response-formats`,
   and otherwise renders it once, minified, in its instructions, never both.
   A provider that enforces a schema by constrained decoding (generating only text the schema allows)
-  may not take every keyword, often not size and range limits such as `maxLength`, `maxItems`, or `minimum`,
-  and a model call whose schema the provider cannot enforce answers `invalid-options`, whatever its `on-unrepresentable`.
-  Neither the host nor the provider removes keywords from the schema.
-  The harness then decides: it strips those keywords itself and calls again,
-  or it falls back to the schema in its instructions.
-  The implementer still validates every outcome against the full schema.
+  may not take every keyword, often not size and range limits such as `maxLength`, `maxItems`, or `minimum`.
+  A model call whose schema the provider cannot enforce answers `invalid-options`, whatever its `on-unrepresentable`:
+  neither the implementer nor the provider removes keywords from the schema.
+  The harness decides what to do next: strip those keywords itself and call again,
+  or fall back to the schema in its instructions.
+  The implementer validates every outcome against the full schema either way.
+- An implementer that serves a model **should** list `json-schema` in its `response-formats`
+  only if a call that sets that format and offers tools can still answer with tool calls.
+  A harness that cannot rely on that sends the format only on calls that offer no tools.
 - When an outcome fails its schema, the implementer **should** keep the child's final answer
   in the child's session as recorded, neither removing it nor rolling it back,
   so a later `send` can ask the child to correct its last answer.
