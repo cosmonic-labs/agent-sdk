@@ -533,3 +533,62 @@ pub(crate) async fn tools_after_overflow(f: &Fixture) -> Result<()> {
     ensure!(reply_text(&outcome).contains("AFTER SUMMARY"), "new tool was not executed: {:?}", outcome.reply);
     Ok(())
 }
+
+const SCHEMA: &str = r#"{ "type": "object" }"#;
+const MINIFIED: &str = r#"{"type":"object"}"#;
+
+fn system_texts(chat: &host::ChatRecord) -> Vec<&str> {
+    chat.messages
+        .iter()
+        .filter_map(|m| match m {
+            Message::System(s) => Some(s.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A run with a schema, for a model whose response formats the host does not
+/// report: the schema is in the system instructions once, minified, the
+/// response format is text, and the answer comes back structured.
+pub(crate) async fn schema_in_instructions(f: &Fixture) -> Result<()> {
+    let (_, outcome) = started(f.run("s1", r#"json {"ok": true}"#, Some(SCHEMA)).await?)?;
+    ensure!(outcome.structured.as_deref() == Some(r#"{"ok": true}"#), "structured: {:?}", outcome.structured);
+    let agent = f.agent();
+    let chat = agent.chats.last().context("no model call")?;
+    ensure!(matches!(chat.response_format, host::types::ResponseFormat::Text), "response format: {:?}", chat.response_format);
+    let times: usize = system_texts(chat).iter().map(|s| s.matches(MINIFIED).count()).sum();
+    ensure!(times == 1, "the minified schema is in the instructions {times} times");
+    Ok(())
+}
+
+/// A model that takes a JSON Schema gets the schema as the response format,
+/// minified, and the system instructions do not repeat it.
+pub(crate) async fn schema_as_response_format(f: &Fixture) -> Result<()> {
+    f.agent().response_formats = Some(host::types::ResponseFormats::JSON_SCHEMA);
+    let ran = f.run("s2", r#"json {"ok": true}"#, Some(SCHEMA)).await;
+    f.agent().response_formats = None;
+    let (_, outcome) = started(ran?)?;
+    ensure!(outcome.structured.as_deref() == Some(r#"{"ok": true}"#), "structured: {:?}", outcome.structured);
+    let agent = f.agent();
+    let chat = agent.chats.last().context("no model call")?;
+    ensure!(
+        matches!(&chat.response_format, host::types::ResponseFormat::JsonSchema(s) if s == MINIFIED),
+        "response format: {:?}",
+        chat.response_format
+    );
+    ensure!(!system_texts(chat).iter().any(|s| s.contains(MINIFIED)), "the instructions repeat the schema");
+    Ok(())
+}
+
+/// An answer that does not parse as JSON is the driver's to judge: the run
+/// ends done, recorded as done, with the reply and no structured value.
+pub(crate) async fn schema_unparsed_answer(f: &Fixture) -> Result<()> {
+    let (_, outcome) = started(f.run("s3", "not json", Some(SCHEMA)).await?)?;
+    ensure!(matches!(outcome.finish, Finish::Done), "finish: {:?}", outcome.finish);
+    ensure!(outcome.structured.is_none(), "structured: {:?}", outcome.structured);
+    ensure!(reply_text(&outcome) == "Reply to: not json", "reply: {:?}", outcome.reply);
+    let agent = f.agent();
+    let result = agent.entries.iter().rev().find(|e| e.kind == "agent.run-result.v1").context("no run result")?;
+    ensure!(result.json()["outcome"] == "done", "run result: {}", result.json());
+    Ok(())
+}

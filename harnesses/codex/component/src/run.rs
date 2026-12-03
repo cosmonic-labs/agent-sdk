@@ -181,7 +181,6 @@ fn outcome(ended: Ended) -> Result<RunOutcome, RunError> {
         Ended::Failed(f) => Err(match (f.case, f.host) {
             ("superseded", _) => RunError::Superseded,
             ("not-recorded", _) => RunError::NotRecorded(f.message),
-            ("output-rejected", _) => RunError::OutputRejected(f.message),
             (_, Some(SampleError::Open(m))) => RunError::NoModel(m),
             (_, Some(SampleError::Refused(e))) => RunError::ModelRefused(e),
             (_, Some(SampleError::Failed(e))) => RunError::ModelFailed(e),

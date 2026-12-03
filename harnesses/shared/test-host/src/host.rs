@@ -81,6 +81,9 @@ pub struct Agent {
     pub open_models: i64,
     /// What `models.describe` reports as the context window.
     pub context_length: Option<u32>,
+    /// What `models.describe` reports the model takes as a response format;
+    /// none means unknown.
+    pub response_formats: Option<types::ResponseFormats>,
     /// The journal's length each time the driver read a `plan` event.
     pub plan_events_at: Vec<usize>,
     /// How long each model call takes to complete, so a call can still be
@@ -284,16 +287,16 @@ pub fn add_to_linker(linker: &mut wasmtime::component::Linker<State>) -> wasmtim
     Ok(())
 }
 
-fn description(context_length: Option<u32>) -> types::ModelDescription {
+fn description(agent: &Agent) -> types::ModelDescription {
     types::ModelDescription {
         model: Some(MODEL.into()),
         supported_operations: types::SupportedOperations::CHAT,
-        context_length,
+        context_length: agent.context_length,
         max_output_tokens: Some(1024),
         tools: Some(true),
         reasoning: Some(true),
         accepts: Some(vec![]),
-        response_formats: None,
+        response_formats: agent.response_formats,
         supported_options: None,
     }
 }
@@ -312,7 +315,7 @@ impl types::HostModel for State {
 
 impl<T: Send> types::HostModelWithStore<T> for HasSelf<State> {
     async fn describe(store: &Accessor<T, Self>, _rep: Resource<ModelHandle>) -> wasmtime::Result<types::ModelDescription> {
-        Ok(description(store.with(|mut s| s.get().agent.lock().unwrap().context_length)))
+        Ok(store.with(|mut s| description(&s.get().agent.lock().unwrap())))
     }
 }
 
@@ -339,7 +342,7 @@ impl<T: Send> models::HostWithStore<T> for HasSelf<State> {
         if alias != ALIAS {
             return Ok(Err(models::OpenError::UnknownAlias(alias)));
         }
-        Ok(Ok(description(store.with(|mut s| s.get().agent.lock().unwrap().context_length))))
+        Ok(Ok(store.with(|mut s| description(&s.get().agent.lock().unwrap()))))
     }
 }
 
@@ -627,6 +630,13 @@ fn script(messages: &[Message]) -> Script {
             )),
         }
     };
+    // "json <value>": the reply is the value itself.
+    if let Some(rest) = text.strip_prefix("json ") {
+        return Script::Reply {
+            chunks: vec![chunk(ChunkDelta::Text(rest.into()))],
+            outcome: Ok(completion(vec![part(AssistantContent::Text(rest.into()), None)], FinishReason::Stop)),
+        };
+    }
     if let Some(rest) = text.strip_prefix("echo ") {
         return tool_reply("echo", types::ToolArguments::Json(serde_json::json!({"text": rest}).to_string()));
     }
