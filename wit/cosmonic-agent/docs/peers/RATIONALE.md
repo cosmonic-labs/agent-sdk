@@ -8,10 +8,10 @@ Section numbers cited as "spawn" refer to [the spawn rationale](../spawn/RATIONA
 
 ### 1.1 A mailbox the implementer routes
 
-Children that depend on each other's findings need to exchange messages more than once while they run.
+Subagents that depend on each other's findings need to exchange messages more than once while they run.
 A parent can relay between runs with `send` and `wait`, and that remains the right tool for a pipeline.
 It costs a run per exchange and replays what came before into every new run, which grows with every hop.
-A mailbox lets a long-lived child ask a question and wait for the answer inside one run.
+A mailbox lets a long-lived subagent ask a question and wait for the answer inside one run.
 
 The implementer routes every message, because routing is where identity and limits are enforced.
 A shared board that every session reads and writes would need its own access rules and offers nothing a mailbox does not,
@@ -26,7 +26,7 @@ Sending and receiving are not split into two interfaces. That is a deliberate ex
 
 ### 1.3 The power is an `agent-power` case
 
-A child may import a `cosmonic:agent` interface only through `spawn-request.powers` (spawn conformance 3.12),
+A subagent may import a `cosmonic:agent` interface only through `spawn-request.powers` (spawn conformance 3.12),
 and each power names one interface.
 `peers` follows that rule exactly, so it inherits what the rule already gives:
 a parent passes on only what it holds, an operator who withholds the power from a root withholds it from the tree,
@@ -34,17 +34,17 @@ an import the request does not cover is `invalid`, and a narrowing above revokes
 
 `agent-power.other("peers")` was not used. `other` is for a power the package version does not name;
 this version names it, and a typed case is checked by the compiler instead of by a string comparison.
-A separate `spawn-request` field was not used either: it would be a second way to hand a child a `cosmonic:agent` interface,
+A separate `spawn-request` field was not used either: it would be a second way to hand a subagent a `cosmonic:agent` interface,
 outside the rules above, and it carries nothing the power does not until groups need a label (3.2).
 
 ### 1.4 Peers are relative, not addressed by id
 
-A `peer` is `parent`, `sibling(name)`, or `child(name)`.
+A `peer` is `parent`, `sibling(name)`, or `subagent(name)`.
 A caller cannot name a session that is not its peer, because no value of the type does;
 there is no id to guess, replay, or leak.
 It is the same reasoning that prefers a labeled import to a key parameter:
 the reference means something only in the place it was given.
-The set is dynamic, since children are spawned at run time, so it is a parameter and not a set of labeled imports.
+The set is dynamic, since subagents are spawned at run time, so it is a parameter and not a set of labeled imports.
 
 ### 1.5 The mailbox is not named
 
@@ -129,13 +129,13 @@ by the first reference to it in file-name order, so a file behind a later featur
 The guidance says to split an interface by independently grantable power, and names consumer and producer as a pair to split.
 `wasi:messaging` and most queue interfaces do. `peers` keeps `send`, `forward`, and `receive` together, on purpose, for four reasons.
 
-- **There is one grant.** A parent gives a child `agent-power.peers` or it does not; nothing in `spawn` can give half of it.
+- **There is one grant.** A parent gives a subagent `agent-power.peers` or it does not; nothing in `spawn` can give half of it.
   Two interfaces under one power would let a world claim a narrower grant than anyone can make, and a split is honest only with two powers.
 - **Two powers would not be independent.** `forward` reads the caller's mailbox and writes to another, so it needs both.
   `list-peers` belongs to both. The sending side would carry three of the four functions and the receiving side would still need the fourth.
 - **A conversation needs both directions.** The reason for this interface over `spawn`'s runs and outcomes is that two sessions ask and answer during one run.
   A session that only reports is served by its run's outcome, and one that only takes direction by its runs' messages; both exist without a mailbox.
-- **The split would not buy the isolation it suggests.** The risk a parent weighs is hostile text travelling from a child that read it to a child with more reach.
+- **The split would not buy the isolation it suggests.** The risk a parent weighs is hostile text travelling from a subagent that read it to a subagent with more reach.
   Receive-only on the reader would not stop that, and send-only on the reader is exactly the dangerous direction.
   What limits it is who is a peer of whom, which the tree decides, not the direction of a grant.
 
@@ -150,13 +150,13 @@ and `forward` moves to whichever a session needs both to hold.
 A message to every peer multiplies cost by the group size and makes one confused session everyone's problem.
 A broadcast function can be added later without breaking anyone.
 
-### 3.2 Groups narrower than a parent's children
+### 3.2 Groups narrower than a parent's subagents
 
-A label on each child would let one parent keep teams apart.
+A label on each subagent would let one parent keep teams apart.
 Today the tree does that: a team that should not reach another gets its own parent,
 and with it its own budget and its own stop.
 The cost is that parents holding the power can message each other.
-If that proves too broad, a label that narrows a child's siblings can be added beside the power, which stays the grant.
+If that proves too broad, a label that narrows a subagent's siblings can be added beside the power, which stays the grant.
 
 ### 3.3 A retry key on `send`
 
@@ -177,10 +177,10 @@ A recipient needs only a name it can reply to, so it gets nothing more.
 ### 3.6 A message that starts a run
 
 Delivery to an idle session would then spend its budget on a sibling's say-so.
-A parent that wants an idle child to act sends it a run.
+A parent that wants an idle subagent to act sends it a run.
 
 ## 4. Still open
 
 - **Across machines.** Durable mailboxes, delivery between hosts, and a retry key.
-- **Quiescence.** Telling a parent that every child is waiting on another, so it can stop a stuck team early.
+- **Quiescence.** Telling a parent that every subagent is waiting on another, so it can stop a stuck team early.
 - **A message log for people.** The audit record is specified; showing messages on a session tree is the host's to design.

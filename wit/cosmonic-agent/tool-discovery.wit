@@ -30,7 +30,7 @@ interface tool-discovery {
         other(string),
     }
 
-    /// One catalog entry the caller may load or hand to a child.
+    /// One catalog entry the caller may load or hand to a subagent.
     @unstable(feature = agent-tool-loading)
     record tool-offer {
         /// The catalog name, as `tool-component-source.catalog` takes it.

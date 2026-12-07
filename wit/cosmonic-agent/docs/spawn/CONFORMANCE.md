@@ -23,11 +23,11 @@ may skip the mechanics but must not contradict what a caller observes.
 | If you implement | Read | The hardest requirements |
 | --- | --- | --- |
 | The host | 1, 2 | Bind each workload to exactly one session for its whole life, put the session id in its bind configuration, and give every root a finite budget. |
-| Any of the interfaces | 1, 3, 4, 12 | Read reach from the pinned binary before running anything, keep a child within its ancestors' reach plus what a grantor approved for that child (7.1, 7.6), and re-check every approval against its snapshot when it is used. |
+| Any of the interfaces | 1, 3, 4, 12 | Read reach from the pinned binary before running anything, keep a subagent within its ancestors' reach plus what a grantor approved for that subagent (7.1, 7.6), and re-check every approval against its snapshot when it is used. |
 | `tool-discovery` | 5, 2.8, 3.16 | Answer from the same catalog, ceiling, policy and admission decision the loader uses, show each offer's import list, and report a failure before any offer as the call's error and one midway on the future, never as a short stream. |
 | `tool-loading` | 6, 3.16, 10.9 | Serve the run in progress or answer `next-run`, follow the state table (6.10), set aside only `agent-loaded` tool components, and keep aliases fixed for the session. |
-| `spawn` | 7, 8, 9, 10 | Authorize before matching a name, accept a child and its first run in one atomic step, never reuse a name, say who wrote each outcome field (7.20), withdraw narrowed authority within a bound (7.11), stop a subtree behind a barrier, and, across machines, fence every run with a lease. |
-| `session-tree` | 11, 7.8, 7.15, 10.5 | List only sessions below the caller, return the same records as `spawn` with nothing a child chose below its direct children, cap open watches and end them with a reason, and report the caller's own budget figures exactly and its ancestors' coarsely. |
+| `spawn` | 7, 8, 9, 10 | Authorize before matching a name, accept a subagent and its first run in one atomic step, never reuse a name, say who wrote each outcome field (7.20), withdraw narrowed authority within a bound (7.11), stop a subtree behind a barrier, and, across machines, fence every run with a lease. |
+| `session-tree` | 11, 7.8, 7.15, 10.5 | List only sessions below the caller, return the same records as `spawn` with nothing a subagent chose below its direct subagents, cap open watches and end them with a reason, and report the caller's own budget figures exactly and its ancestors' coarsely. |
 
 Section 13 lists the cases a conforming implementation passes.
 
@@ -176,7 +176,7 @@ It is never served from the baseline.
 
 ### 3.6 Powers a request does not give
 
-A child component that imports a power its request does not give it is `invalid`.
+A subagent component that imports a power its request does not give it is `invalid`.
 
 ### 3.7 Showing the import list
 
@@ -209,14 +209,14 @@ An implementer without a credential broker treats every credential reference as 
 ### 3.12 No agent powers by grant
 
 Refuse an `interface-grant` naming a `cosmonic:agent` interface.
-Powers reach a child only through `spawn-request.powers` (a list of `agent-power`), and only if the caller holds them.
+Powers reach a subagent only through `spawn-request.powers` (a list of `agent-power`), and only if the caller holds them.
 
 ### 3.13 The ceiling
 
 A caller's ceiling is its own reach (by containment, 3.14): its grants limited to what it imports (3.3, 3.4),
 so a grant the caller holds but cannot use never makes a request within its ceiling.
 It also includes its tool component entries (by exact match):
-declared tool components, a child's spawned tool components, and the session ceiling (4.2).
+declared tool components, a subagent's spawned tool components, and the session ceiling (4.2).
 An entry's reach never counts as the caller's own.
 A root's ceiling is its reach the same way: an unused grant is dropped from it too.
 
@@ -260,11 +260,11 @@ Secrets go to a tool component.
 
 Loopback, link-local and private-range addresses, single-label names and cluster-local names
 mean different services on different machines.
-A child whose grants (or whose tool components' grants) name one runs on its parent's machine.
+A subagent whose grants (or whose tool components' grants) name one runs on its parent's machine.
 A wildcard never covers one: `*` or `*.internal` reaches a location-dependent address
-only for a child pinned to its parent's machine,
+only for a subagent pinned to its parent's machine,
 and the implementer refuses the connection everywhere else.
-Any child runs only where its snapshot resolves identically
+Any subagent runs only where its snapshot resolves identically
 (the same storage, bindings and model).
 
 ### 3.16 The admission decision
@@ -278,7 +278,7 @@ Anything beyond it is `denied` and never approvable,
 since an approval would give an agent component direct reach (7.1).
 Powers follow 7.10.
 
-**A tool component,** whether a child's or one the caller loads, takes the first row that applies:
+**A tool component,** whether a subagent's or one the caller loads, takes the first row that applies:
 
 | The request | Decision |
 | --- | --- |
@@ -305,7 +305,7 @@ Refuse a tool component the runtime would link to a sibling
 ### 3.18 Diagnostics
 
 Detail strings returned to a caller are the implementer's own words, bounded (10.9), and safe for that caller to read.
-Never put in them text a child or a tool wrote, secret or credential values,
+Never put in them text a subagent or a tool wrote, secret or credential values,
 names of bindings or storage the caller was not shown,
 or addresses of the implementer's infrastructure.
 Answer failures a caller must not tell apart with the same case and the same text.
@@ -353,13 +353,13 @@ re-checked against the snapshot and current policy each time.
 
 ### 4.3 Withdrawing a pending load
 
-A pending load the caller sets aside is withdrawn, as a pending child is (7.4),
+A pending load the caller sets aside is withdrawn, as a pending subagent is (7.4),
 and leaves the listing.
 
 ### 4.4 Removal
 
 Removing a session ceiling entry (2.7) withdraws what rests on it:
-pending loads and pending children that name or rest on it,
+pending loads and pending subagents that name or rest on it,
 a rollout adding it (not published; the load reports `denied`),
 its binding, calls to it in flight,
 and descendants' admissions that rested on it.
@@ -380,12 +380,12 @@ answer `denied` without a prompt for the cooldown.
 A root's refusal covers the tree; a descendant's covers its subtree.
 `denied` because a request reaches beyond an ancestor (3.16) counts toward the same rate limit as prompts,
 and is audited,
-so a child cannot cheaply map which hosts or volumes its ancestors hold.
+so a subagent cannot cheaply map which hosts or volumes its ancestors hold.
 A cooldown a descendant meets says only `denied`, never whose refusal it was.
 
 ### 4.7 Caps on pending approvals
 
-Pending approvals are capped per caller, per child subtree and per tree,
+Pending approvals are capped per caller, per subagent subtree and per tree,
 with one place kept for the root.
 Prompts are rate-limited per subtree whatever they ask,
 so varying one host cannot flood a grantor.
@@ -398,7 +398,7 @@ each marked as the caller's choice.
 Never caller free text.
 A caller-chosen name never reads as the implementer's own words or as a verdict.
 A summary is shown to the requesting caller only;
-below the caller's direct children, a pending state carries the approval id alone.
+below the caller's direct subagents, a pending state carries the approval id alone.
 
 ## 5. `tool-discovery`
 
@@ -529,9 +529,9 @@ and one that could serve only the next run keeps that restriction while set asid
 `set-aside` on a `loading` tool component answers `loading`;
 on one already `set-aside` it does nothing.
 
-## 7. `spawn`: children
+## 7. `spawn`: subagents
 
-A child moves through these states (`session-state`; `other` is for a state this version does not name):
+A subagent moves through these states (`session-state`; `other` is for a state this version does not name):
 
 ```mermaid
 stateDiagram-v2
@@ -545,10 +545,10 @@ stateDiagram-v2
     halted --> ended: the same triggers
 ```
 
-In `live`, report the child's status as the implementer reports it under `session-status`,
-with no `finish` text the child chose (7.14) and no run ids below the caller's direct children (7.15).
+In `live`, report the subagent's status as the implementer reports it under `session-status`,
+with no `finish` text the subagent chose (7.14) and no run ids below the caller's direct subagents (7.15).
 
-The last run a caller started in a child moves through these (`run-state`, in `session-info.last-sent-run`),
+The last run a caller started in a subagent moves through these (`run-state`, in `session-info.last-sent-run`),
 with contentless progress (`run-progress`) while it is in progress:
 
 ```mermaid
@@ -577,57 +577,57 @@ and `other` is for a state this version does not name.
 
 ### 7.1 Spawning beyond the parent's ceiling
 
-A child's own agent component gets reach only from its parent:
+A subagent's own agent component gets reach only from its parent:
 `agent-spec.grants` must be contained in the parent's reach (3.13, 3.14).
 Anything beyond is `denied`, and never goes to a grantor,
 so an approval can never give an agent component direct reach.
 Reach the parent lacks goes in a tool component.
 
-A child's tool component beyond the parent's ceiling goes to a grantor
+A subagent's tool component beyond the parent's ceiling goes to a grantor
 only if every ancestor above the parent covers it, in its ceiling or in an approval already granted to it
 (no ancestor needs to, for a root parent);
 otherwise `spawn` answers `denied`.
 Record that dependency for later re-checks.
 
-### 7.2 Pending children
+### 7.2 Pending subagents
 
-The child exists from the first accepted `spawn`, in `pending`, holding no instance and no reach.
+The subagent exists from the first accepted `spawn`, in `pending`, holding no instance and no reach.
 Its first run waits as `blocked(admission)`, and that wait never counts as active time.
-One approval admits one child:
+One approval admits one subagent:
 it is a property of that session, so there is nothing to resend or consume.
 `max-duration` starts at admission.
 
 ### 7.3 Admission is one atomic step
 
-Granting a pending child re-checks, in one step:
+Granting a pending subagent re-checks, in one step:
 a fresh snapshot, current policy,
 the parent's and every ancestor's current ceiling,
 the dependencies recorded at spawn,
 limits and budgets,
 and the stopping mark.
-If any fails, the child is not admitted: it ends as `ended(some(revoked))`, with the failed check in the detail,
+If any fails, the subagent is not admitted: it ends as `ended(some(revoked))`, with the failed check in the detail,
 its place is freed, and its waiting runs fail `not-admitted`.
 A run deferred while pending is re-checked the same way before it starts.
 
 ### 7.4 Ending a pending request
 
-| Cause | The pending child |
+| Cause | The pending subagent |
 | --- | --- |
 | A grantor refuses | ends as `ended(some(denied))` |
 | The operator's approval lifetime runs out (recommended 24 hours) | ends as `ended(some(withdrawn))` |
 | `end` while pending | ends as `ended(some(withdrawn))`; its waiting runs fail `cancelled` |
 | Removal of an entry, or any narrowing of an ancestor, that it rests on | ends as `ended(some(revoked))` |
 
-In every case the implementer frees the child's place, keeps its name and withdraws the prompt.
+In every case the implementer frees the subagent's place, keeps its name and withdraws the prompt.
 Its waiting runs fail `not-admitted`, except after `end`, where they fail `cancelled`
 because the caller stopped them.
 
 ### 7.5 A spawn's approved tool components
 
-They become the child's own entries,
-bound to that child's request (output shape, size limit, budget, powers).
+They become the subagent's own entries,
+bound to that subagent's request (output shape, size limit, budget, powers).
 They never join the parent's ceiling,
-so the parent cannot load them and another child cannot use them.
+so the parent cannot load them and another subagent cannot use them.
 
 ### 7.6 Approvals do not extend to descendants
 
@@ -635,18 +635,18 @@ When a descendant's tool component matches only an entry approved for its parent
 it counts as beyond the parent's ceiling, so 7.1 applies:
 `denied` unless every higher ancestor covers it,
 and then a grantor is asked as for the descendant's own request.
-The grantor summary for a child given `spawn` says so.
+The grantor summary for a subagent given `spawn` says so.
 
 ### 7.7 Names are never reused
 
-A child's name is scoped to the spawning component in its session, and a run's id to its child.
+A subagent's name is scoped to the spawning component in its session, and a run's id to its subagent.
 Both are `[a-z0-9-]`, 1 to 64 characters.
 
 Authorize first: the caller's identity, that it holds `spawn` now, and that the handle is its own (7.17).
 Then match the name before any other check, so a retry of a run in progress returns that run,
 and only then check the barrier, limits and reservations for something new.
 A retry that matches makes no new reservation and never restores access that was withdrawn:
-it returns the child or run as it now stands.
+it returns the subagent or run as it now stands.
 
 A retry is identical when the request and first run (or message) are the same values as the caller sent them,
 compared field by field before resolving catalog entries or defaults:
@@ -654,10 +654,10 @@ strings, including JSON schemas and structured values, byte for byte;
 lists in order; attachments by the ids the caller sent (7.22).
 Keep a record of every name used, with what it was accepted with,
 for the life of the caller's session,
-so a retry is always recognized and a handle can never reach a different child.
+so a retry is always recognized and a handle can never reach a different subagent.
 
-The caller's run id is the `run-id` the child's run is driven under,
-so the child's `session-status` shows it to a direct parent.
+The caller's run id is the `run-id` the subagent's run is driven under,
+so the subagent's `session-status` shows it to a direct parent.
 A run started any other way (by a person, a trigger) keeps the id its driver gave it,
 which may itself be in `[a-z0-9-]`, such as a UUID.
 In every status this interface returns, show such an id under a prefix the implementer reserves,
@@ -668,85 +668,85 @@ so it never collides with an id the caller chose.
 
 | What | Kept for |
 | --- | --- |
-| A child's run outcomes | at least the 16 most recent per child; `wait` on an older run answers `failed(expired)` |
-| Ended children in listings | a retention window (recommended the 100 most recent per tree) |
-| An ended child, through `get-subagent` by name | the session's life; `wait`, `cancel` and `end` on it are ok |
+| A subagent's run outcomes | at least the 16 most recent per subagent; `wait` on an older run answers `failed(expired)` |
+| Ended subagents in listings | a retention window (recommended the 100 most recent per tree) |
+| An ended subagent, through `get-subagent` by name | the session's life; `wait`, `cancel` and `end` on it are ok |
 
 ### 7.9 Joint acceptance
 
-A child and its first run are accepted in one atomic, durable step,
+A subagent and its first run are accepted in one atomic, durable step,
 including their limit reservations.
 If either cannot be accepted, neither is.
 A retry compares both the request and the first run; any difference is `name-taken`.
 
 ### 7.10 Powers
 
-Every spawned child may import `session-tree`, whatever powers it was given.
-It reads only the child's own place and the sessions below it (11.1),
-so a child without `spawn` lists no sessions.
+Every spawned subagent may import `session-tree`, whatever powers it was given.
+It reads only the subagent's own place and the sessions below it (11.1),
+so a subagent without `spawn` lists no sessions.
 
-The `peers` power gives a child a mailbox ([peers conformance](../peers/CONFORMANCE.md)).
+The `peers` power gives a subagent a mailbox ([peers conformance](../peers/CONFORMANCE.md)).
 It is refused (`invalid`) together with a `structured-only` output,
 and an implementer that does not serve `peers` refuses it the same way.
 
 ### 7.11 Authority by provenance, and revocation
 
-For each of a child's grants, entries and powers, record what it rested on:
-an ancestor's grant or entry, or a grantor's approval of this child.
-At each run acceptance and each child load,
+For each of a subagent's grants, entries and powers, record what it rested on:
+an ancestor's grant or entry, or a grantor's approval of this subagent.
+At each run acceptance and each subagent load,
 re-check against that authority as it stands and against current policy.
 
 Narrowing does not wait for the next check.
-When an authority a child rests on narrows
+When an authority a subagent rests on narrows
 (a grant or entry removed, a power withdrawn, policy changed),
 then within the revocation bound (10.9),
 and before the implementer mediates any later dispatch, model call or brokered egress that relies on it:
 
 - withdraw an affected tool component (its calls in flight are cancelled);
-- for a child whose own grants or powers no longer fit,
+- for a subagent whose own grants or powers no longer fit,
   stop its run's instances as 9.2 describes, end that run `failed(revoked)`,
-  and mark the child `halted(revoked)`;
+  and mark the subagent `halted(revoked)`;
 - do the same for every descendant whose recorded authority rests on the change;
-- when the spawner itself loses `spawn`, treat every child it spawned as resting on that power:
-  withdraw its pending children (`ended(some(revoked))`),
+- when the spawner itself loses `spawn`, treat every subagent it spawned as resting on that power:
+  withdraw its pending subagents (`ended(some(revoked))`),
   and stop the rest of its subtree behind the barrier (9.1) as `halted(revoked)`,
   since the spawner can no longer `cancel` or `end` them.
 
 Reach already applied to a running instance cannot be narrowed in place, so the instance is stopped.
 Direct egress through a component's own grants between the change and the stop is the limit of this guarantee (8.7).
 
-### 7.12 A child's own loads
+### 7.12 A subagent's own loads
 
-A child's own load beyond its ceiling goes to a grantor
+A subagent's own load beyond its ceiling goes to a grantor
 only if every ancestor above it covers it, in its ceiling or in an approval already granted to it;
 otherwise `denied` (3.16).
 
 ### 7.13 Lifetime
 
-A child ends on `end`, its `max-duration`, its parent session's end,
+A subagent ends on `end`, its `max-duration`, its parent session's end,
 or when the spawning component's identity ends (workload deleted or recreated).
-Each of these stops the child's subtree as section 9 describes.
+Each of these stops the subagent's subtree as section 9 describes.
 An orderly `end` of an admitted session reports `ended(none)`.
 A run can finish successfully while its session stays live for another run.
-A child that ended because its parent ended, or its spawner's identity ended,
+A subagent that ended because its parent ended, or its spawner's identity ended,
 reports `ended(some(parent-ended))`, and so does every descendant it takes with it.
-A child's existence also rests on its spawner holding `spawn` (7.11).
+A subagent's existence also rests on its spawner holding `spawn` (7.11).
 
 ### 7.14 Outputs
 
 - Fill each outcome field from the source 7.20 gives it, under every output shape.
 - Check every outcome as 7.21 describes, whatever the shape.
 - Move attachments across the boundary as 7.22 describes.
-- Enforce `max-runs` and `max-steps-per-run` by the implementer's own count, never the child's.
-- In every `live` status, at any depth, a `finish` the child reported as `other` carries an empty string,
+- Enforce `max-runs` and `max-steps-per-run` by the implementer's own count, never the subagent's.
+- In every `live` status, at any depth, a `finish` the subagent reported as `other` carries an empty string,
   and with `structured-only` the `finish` in `last-run` comes from the implementer's own records, as in the outcome.
 
-### 7.15 No text a child chose reaches the grandparent
+### 7.15 No text a subagent chose reaches the grandparent
 
-In every record `session-tree` or `spawn` returns for a session below the caller's direct children,
+In every record `session-tree` or `spawn` returns for a session below the caller's direct subagents,
 return no name, a pending state with the approval id only,
 and a `live` status whose run ids (`activity.running`, `last-run.run`) are `none`.
-Below direct children, also coarsen what a descendant could use to signal upward:
+Below direct subagents, also coarsen what a descendant could use to signal upward:
 instants rounded down to a whole minute,
 usage rounded down to a power of two tokens and runs,
 and a `finish` in `last-run` replaced by the implementer's own, as `structured-only` does (7.20).
@@ -772,7 +772,7 @@ so a handle passed to another component acts on nothing:
 | `get-info`, `cancel` | `not-owner` |
 | `send` | `not-owner` |
 | `watch-run`, `wait` | `not-owner` |
-| `end` | `not-owner`; the handle is consumed and the child is untouched |
+| `end` | `not-owner`; the handle is consumed and the subagent is untouched |
 
 ### 7.18 Ending through a handle
 
@@ -784,25 +784,25 @@ and a repeated `end` (through `get-subagent`) is idempotent and resolves when it
 
 ### 7.19 Resources served across stores
 
-The only resource here is `spawn.subagent`, and it carries nothing but the child's name and owner:
+The only resource here is `spawn.subagent`, and it carries nothing but the subagent's name and owner:
 all state is in the session store.
 Where a runtime keeps an implementer-side object for each handle a caller holds,
 a caller that crashes may leave that object behind (14.2).
 Keep it small, one per caller and name,
 and reclaim those whose caller's workload has stopped.
-Durability never depends on a handle: `get-subagent` reaches the same child by name from any run or machine.
+Durability never depends on a handle: `get-subagent` reaches the same subagent by name from any run or machine.
 
 ### 7.20 Who wrote each outcome field
 
 | Field | `reply` | `reply-and-structured` | `structured-only` |
 | --- | --- | --- | --- |
-| `reply` | the child's | the child's | withheld: empty |
-| `structured` | `none` | the child's, validated against the schema | the child's, validated against the schema |
-| `finish` | the child's report | the child's report | the implementer's: a limit it enforced, `refusal` or `content-filter` as the provider answered, otherwise `done` |
+| `reply` | the subagent's | the subagent's | withheld: empty |
+| `structured` | `none` | the subagent's, validated against the schema | the subagent's, validated against the schema |
+| `finish` | the subagent's report | the subagent's report | the implementer's: a limit it enforced, `refusal` or `content-filter` as the provider answered, otherwise `done` |
 | `counts` | the implementer's metering | the same | the same |
 | `model` | the implementer's record of the model that served the last call | the same | the same |
 
-A field the child wrote is untrusted content: it can carry anything the child read,
+A field the subagent wrote is untrusted content: it can carry anything the subagent read,
 and it authorizes nothing, even when it matches its schema.
 A caller routes on a reported `finish` and never allows anything on it.
 
@@ -815,7 +815,7 @@ A caller routes on a reported `finish` and never allows anything on it.
   or refers outside itself.
   Validation is bounded (10.9); a schema whose cost the implementer cannot bound,
   such as a `pattern` it cannot run in linear time, is `invalid`.
-  The schema is not checked for free strings: a schema with a string field passes child text through.
+  The schema is not checked for free strings: a schema with a string field passes subagent text through.
 - A run whose last model call the provider answered with a refusal or a safety filter
   finishes `refusal` or `content-filter` with `structured` none, under every shape.
   It is not `output-rejected`.
@@ -825,19 +825,19 @@ A caller routes on a reported `finish` and never allows anything on it.
   (reply parts, the structured value's JSON text, a `finish` carrying `other` text)
   plus the length of each attachment's content.
   Count it after the output shape is applied and before attachment ids are reissued.
-- The implementer decides whether an outcome matches its schema, never the child.
+- The implementer decides whether an outcome matches its schema, never the subagent.
   `run-outcome.structured` is a candidate value (see `run-types`):
   a harness whose model's answer does not parse returns the answer with the reply and no structured value,
   and the check above turns it into `failed(output-rejected)`.
-  For a caller, `failed(output-rejected)` from a schema means the child ran and answered in the wrong shape,
+  For a caller, `failed(output-rejected)` from a schema means the subagent ran and answered in the wrong shape,
   so a later `send` asking for a correction may succeed;
   from `max-output-bytes` or an attachment, a schema correction does not help.
-  `failed(failed)` remains a failure of the child itself (7.24),
+  `failed(failed)` remains a failure of the subagent itself (7.24),
   including a harness that ends its own run with `run-error.output-rejected`.
 - When an output shape carries a schema, the implementer **should** pass it as `run-options.schema`
   on each run whose outcome returns to the caller (the first run `spawn` starts, and each `send`),
-  so the child's harness can ask its model for that shape.
-  This does not cover runs a person or a trigger starts in the child.
+  so the subagent's harness can ask its model for that shape.
+  This does not cover runs a person or a trigger starts in the subagent.
   Without the schema a harness returns no structured value,
   so under a structured shape the run fails `output-rejected`.
 - A harness given a schema sends it as the response format (`chat-options.response-format`, case `json-schema`)
@@ -853,30 +853,30 @@ A caller routes on a reported `finish` and never allows anything on it.
 - An implementer that serves a model **should** list `json-schema` in its `response-formats`
   only if a call that sets that format and offers tools can still answer with tool calls.
   A harness that cannot rely on that sends the format only on calls that offer no tools.
-- When an outcome fails its schema, the implementer **should** keep the child's final answer
-  in the child's session as recorded, neither removing it nor rolling it back,
-  so a later `send` can ask the child to correct its last answer.
+- When an outcome fails its schema, the implementer **should** keep the subagent's final answer
+  in the subagent's session as recorded, neither removing it nor rolling it back,
+  so a later `send` can ask the subagent to correct its last answer.
   This changes nothing the caller sees: `output-rejected` still never quotes the output,
   and under `structured-only` the reply stays withheld.
-  The answer is the child's own output in its own session,
+  The answer is the subagent's own output in its own session,
   so keeping it there discloses nothing new to the parent
   and makes a correction cheaper and more reliable than restating the request.
 
 ### 7.22 Attachments in both directions
 
-- **From child to caller.** Copy stored attachments across the boundary and reissue them in the caller's session;
+- **From subagent to caller.** Copy stored attachments across the boundary and reissue them in the caller's session;
   they count toward `max-output-bytes` (7.21).
-  A URL attachment in a child's outcome is never passed on as a URL,
+  A URL attachment in a subagent's outcome is never passed on as a URL,
   since the caller's model call would fetch it under the caller's egress:
-  fetch it under the child's own reach, and reissue its content as a stored attachment,
-  or, if the child's reach does not cover it, reject the outcome (`output-rejected`).
+  fetch it under the subagent's own reach, and reissue its content as a stored attachment,
+  or, if the subagent's reach does not cover it, reject the outcome (`output-rejected`).
   Drop `opaque` reply parts, which no check can read,
   and pass citations as text only, never as a URL anything fetches on the caller's behalf.
-- **From caller to child**, in a first run or `send`, at acceptance:
+- **From caller to subagent**, in a first run or `send`, at acceptance:
   check that each stored attachment id belongs to the caller's session (`invalid` otherwise),
-  copy it into the child's session under a new id, and count it toward the message size cap (7.16).
+  copy it into the subagent's session under a new id, and count it toward the message size cap (7.16).
   Fetch a URL attachment then, under the caller's reach, and pass its content;
-  the child never gains egress for it.
+  the subagent never gains egress for it.
   Keep the copies while the run waits (for admission or placement).
 - A retry compares the attachment ids the caller sent, never the copies.
 
@@ -889,7 +889,7 @@ an outcome released before the mark ends `done`; after it, the run ends `failed(
 
 | The run is | On `cancel` or `end` |
 | --- | --- |
-| waiting for admission (`blocked(admission)`) | fails `cancelled`; the child stays `pending` on `cancel` and ends on `end` |
+| waiting for admission (`blocked(admission)`) | fails `cancelled`; the subagent stays `pending` on `cancel` and ends on `end` |
 | waiting for placement (`blocked(placement-delay)`) | fails `cancelled` and is never placed |
 | working | cancelled cooperatively, then by force (9.2); fails `cancelled` |
 | waiting on a tool approval (`blocked(tool-approval)`) | the held request is withdrawn; fails `cancelled` |
@@ -897,15 +897,15 @@ an outcome released before the mark ends `done`; after it, the run ends `failed(
 
 ### 7.24 How the endings relate
 
-The caller's view of a run it sent (`run-state`) and the child's own last run (`session-status.run-end`)
+The caller's view of a run it sent (`run-state`) and the subagent's own last run (`session-status.run-end`)
 describe the same run from two sides.
 Report them consistently:
 
-| `run-state` | The child's `last-run` |
+| `run-state` | The subagent's `last-run` |
 | --- | --- |
-| `done` | `replied`, with the child's `finish` |
+| `done` | `replied`, with the subagent's `finish` |
 | `failed(cancelled)` | `cancelled` |
-| `failed(output-rejected)` or `failed(withheld)` | `replied`: the child finished; the caller's check or a release decision kept the outcome back |
+| `failed(output-rejected)` or `failed(withheld)` | `replied`: the subagent finished; the caller's check or a release decision kept the outcome back |
 | `failed(cancelled)` while holding its outcome for release | `replied`: `run` had already returned |
 | `failed(interrupted)` or `failed(revoked)` | `interrupted`: the implementer cut the run off before `run` returned its outcome, even if the journal holds a result the agent wrote |
 | `failed(failed)` | `failed`: the agent returned a `run-error` (its own `output-rejected` included) or trapped |
@@ -918,7 +918,7 @@ For implementers that place sessions across machines (1.1).
 
 ### 8.1 Every run holds a lease
 
-Root runs, runs a parent starts, and runs a person starts by talking to a child
+Root runs, runs a parent starts, and runs a person starts by talking to a subagent
 each hold a lease with a fencing generation.
 Each counts against budgets and limits and is stopped by its ancestors' `cancel`.
 
@@ -927,7 +927,7 @@ Each counts against budgets and limits and is stopped by its ancestors' `cancel`
 Expiry is recommended 60 seconds after the last renewal.
 The generation closes when the run ends or the lease expires;
 the store then rejects any write, outcome or dispatch it mediates under that generation.
-Whichever machine next reads the child reports the run `interrupted`;
+Whichever machine next reads the subagent reports the run `interrupted`;
 no particular machine has to be alive.
 
 ### 8.3 Self-fencing
@@ -946,7 +946,7 @@ a broker elsewhere checks the store and fails closed.
 
 ### 8.5 Re-placement delay
 
-After expiry, the child's next run is accepted
+After expiry, the subagent's next run is accepted
 but starts only after a delay counted from expiry
 (at least the self-fence margin, recommended 30 seconds),
 shown as `blocked(placement-delay)`.
@@ -959,14 +959,14 @@ append the closing entries the run could not:
 `agent.op-result.v1` with outcome `unresolved` for each tool op with no result,
 then `agent.run-result.v1` with outcome `cancelled` or `failed` and why.
 Nothing is replayed.
-The child's `live` status keeps reporting that run's `last-run` as `interrupted`,
+The subagent's `live` status keeps reporting that run's `last-run` as `interrupted`,
 since these entries are the implementer's, not the run's own result.
 
 ### 8.7 What fencing does not stop
 
 Effects already under way when the fence fires,
 and a machine whose clock misbehaves (a paused virtual machine),
-can overlap a new run, within the child's own reach.
+can overlap a new run, within the subagent's own reach.
 Direct egress through a component's own grants cannot be fenced.
 
 ## 9. Stopping
@@ -1010,11 +1010,11 @@ A run in progress there ends however its agent handles that refusal, usually `fa
 the implementer never writes a `finish` for the agent.
 The sessions below it are `halted(exhausted)` until an operator or person raises the budget.
 
-### 10.2 A child's own `max-duration`
+### 10.2 A subagent's own `max-duration`
 
 It is a lifetime, not a budget.
 It is measured from admission (never while `pending`),
-and passing it ends the child as `ended(some(exhausted(max-duration)))`.
+and passing it ends the subagent as `ended(some(exhausted(max-duration)))`.
 Its descendants end with it, as when any parent ends, and report `ended(some(parent-ended))`.
 When an ancestor's budget is spent at the same time, ending wins over halting.
 
@@ -1033,7 +1033,7 @@ Spend is recorded outside the run's generation, so a fenced run's spend still co
 
 ### 10.4 Per-run limits within the budget
 
-The `run-options` the implementer passes when it drives a child's run stay within the child's `spawn-budget`:
+The `run-options` the implementer passes when it drives a subagent's run stay within the subagent's `spawn-budget`:
 a run's `max-steps` never exceeds `max-steps-per-run`.
 
 ### 10.5 Remaining budgets
@@ -1063,12 +1063,12 @@ Every spawn and run acceptance reserves its place atomically.
 | --- | --- |
 | Depth | 3 |
 | Runs in progress per tree | 20 (fail fast, never queue) |
-| Live children per tree | 50 |
-| Children spawned per tree | 500 |
+| Live subagents per tree | 50 |
+| Subagents spawned per tree | 500 |
 | Tool components bound per agent workload | 16 |
 | Approval lifetime (pending, undecided) | 24 hours |
 | `max-spawns` when unset | a quarter of what is left of the tree's total |
-| Pending approvals | 3 per caller, 3 per child subtree, 5 per tree |
+| Pending approvals | 3 per caller, 3 per subagent subtree, 5 per tree |
 | Refusal cooldown | 1 hour |
 | Offered functions | 32 hosted frontier models, 20 unknown, 10 local models up to about 14B parameters |
 | Rollout preparation | 2 minutes, then abandoned |
@@ -1077,25 +1077,25 @@ Every spawn and run acceptance reserves its place atomically.
 | Cancel grace period | 15 s |
 | Revocation bound (7.11) | 60 s |
 | Detail strings returned to a caller (3.18) | 256 bytes |
-| `watch-children` streams | 4 per caller |
+| `watch-subagents` streams | 4 per caller |
 | `session-status` watches | 4 per caller |
 | Open `list-offers` streams | 4 per caller |
 | Open `session-run` subscriptions | 16 per caller |
 | Instructions, schema, message (7.16) | 64 KiB, 64 KiB, 256 KiB |
 | `max-output-bytes` when unset | 256 KiB |
 | Image size, pull time, pulls (3.9) | 256 MiB, 2 minutes, 10 per minute per caller |
-| Grantor prompts (4.7) | 5 per hour per child subtree |
+| Grantor prompts (4.7) | 5 per hour per subagent subtree |
 | Rollouts (6.4) | 10 per hour per session |
 | Schema validation (7.21) | 100 ms of work per outcome |
-| A child's `max-runs` and `max-duration` when unset | 100 runs; 24 hours |
-| A child subtree's `max-concurrent-runs` and `max-live-children` when unset (10.11) | half of the tree's |
+| A subagent's `max-runs` and `max-duration` when unset | 100 runs; 24 hours |
+| A subagent subtree's `max-concurrent-runs` and `max-live-subagents` when unset (10.11) | half of the tree's |
 
 ### 10.10 `max-runs`
 
-It counts runs accepted in the child's own session, whoever starts them (its parent, a person, a trigger).
+It counts runs accepted in the subagent's own session, whoever starts them (its parent, a person, a trigger).
 A retry that returns an existing run counts nothing.
 A descendant's runs count under its own `max-runs`;
-runs in progress are bounded per child subtree and across the tree (10.11).
+runs in progress are bounded per subagent subtree and across the tree (10.11).
 
 When a session's own `max-runs` or `max-total-tokens` is spent,
 it becomes `halted(exhausted(max-runs))` or `halted(exhausted(max-total-tokens))`,
@@ -1103,18 +1103,18 @@ and `send` to it answers `halted` until its budget is raised.
 
 ### 10.11 Shares of tree-wide limits
 
-Runs in progress and live children are limited across the tree (10.9),
+Runs in progress and live subagents are limited across the tree (10.9),
 so one subtree could otherwise take every place.
-Each child's `spawn-budget` carries `max-concurrent-runs` and `max-live-children` for its subtree;
+Each subagent's `spawn-budget` carries `max-concurrent-runs` and `max-live-subagents` for its subtree;
 unset, each defaults to half of what the tree allows.
-Every tree-wide limit keeps one place for the root's own runs and children.
-Retention of ended children in listings (7.8) is counted per caller, not per tree.
+Every tree-wide limit keeps one place for the root's own runs and subagents.
+Retention of ended subagents in listings (7.8) is counted per caller, not per tree.
 
 ## 11. `session-tree`
 
 ### 11.1 Only below the caller
 
-`list-children` and `watch-children` cover only children the caller's own component spawned
+`list-subagents` and `watch-subagents` cover only subagents the caller's own component spawned
 and their descendants, never the caller's ancestors, siblings or their subtrees.
 `get-lineage` reports the caller's own place and the budget figures of 10.5.
 
@@ -1125,7 +1125,7 @@ under the same rules (7.15, 7.8).
 
 ### 11.3 Open watches
 
-Cap open `watch-children` streams per caller (10.9);
+Cap open `watch-subagents` streams per caller (10.9);
 a call over the cap fails at once with `unavailable`.
 
 ### 11.4 Ending a watch
@@ -1150,34 +1150,34 @@ each naming what it rested on.
 
 ### 12.2 Traces
 
-Start each child run in the calling run's trace
+Start each subagent run in the calling run's trace
 (W3C `traceparent` only, never `tracestate` or baggage):
-as a child span while the calling run is in progress, a linked span after.
+as a subagent span while the calling run is in progress, a linked span after.
 Use the session id as the conversation id.
 
 ## 13. Conformance cases
 
 Each case names the property it checks.
 
-### 13.1 One approval, one child
+### 13.1 One approval, one subagent
 
-Spawn a beyond-ceiling child: it is `pending`, with no instance.
-Spawn the same name and request again: the same child, still one approval.
+Spawn a beyond-ceiling subagent: it is `pending`, with no instance.
+Spawn the same name and request again: the same subagent, still one approval.
 Grant it: `live`.
 Spawn another name with the same request: a new approval.
 Deny one: `ended(some(denied(_)))`, its waiting first run fails `not-admitted`, its place is freed,
 and a matching request in the cooldown answers `denied`.
 
-### 13.2 The parent and grandchildren gain nothing
+### 13.2 The parent and a subagent's own subagents gain nothing
 
-After approving a child's tool component that the root lacks,
+After approving a subagent's tool component that the root lacks,
 the parent's `load` of it waits on a grantor,
-a second child using it waits too,
-and the child's own child using it is `denied`.
+a second subagent using it waits too,
+and the subagent's own subagent using it is `denied`.
 
 ### 13.3 Admission re-checks
 
-While a child is pending, narrow the parent's grants, remove an entry it rests on,
+While a subagent is pending, narrow the parent's grants, remove an entry it rests on,
 change policy, or start a stop:
 a later grant does not admit it, and its waiting run does not start.
 
@@ -1198,37 +1198,37 @@ An interface grant naming `cosmonic:agent/spawn`: `invalid`.
 
 ### 13.6 Never beyond an ancestor
 
-A child whose agent grants exceed the parent's: `denied`, with no prompt, whatever policy says.
-A child whose agent grants name a secret: `invalid`.
-Narrow the parent's grants while the child runs:
+A subagent whose agent grants exceed the parent's: `denied`, with no prompt, whatever policy says.
+A subagent whose agent grants name a secret: `invalid`.
+Narrow the parent's grants while the subagent runs:
 within the revocation bound its run ends `failed(revoked)`, its state is `halted(revoked)`, and the next `send` answers `halted`.
-Remove a parent's entry a child's tool component rested on: the child loses it before its next call to it.
+Remove a parent's entry a subagent's tool component rested on: the subagent loses it before its next call to it.
 
 ### 13.7 Names and retries
 
 Send run `r1`, drop the reply, send `r1` again with the same message: one run.
 With another message: `name-taken`.
-Drop the handle, call `get-subagent` from a fresh instance: the same child, `watch-run` on `r1` follows it, and `wait` on `r1` returns its outcome.
+Drop the handle, call `get-subagent` from a fresh instance: the same subagent, `watch-run` on `r1` follows it, and `wait` on `r1` returns its outcome.
 Spawn a name again with the same request but a JSON schema whose keys are reordered: `name-taken`.
-Withdraw the caller's `spawn` power, then retry: `disabled`, not the existing child.
+Withdraw the caller's `spawn` power, then retry: `disabled`, not the existing subagent.
 
 ### 13.8 State, not notices
 
-Start runs in three children and end the caller's run.
-The next run's `list-children` shows each child's `last-sent-run` with its state.
+Start runs in three subagents and end the caller's run.
+The next run's `list-subagents` shows each subagent's `last-sent-run` with its state.
 
 ### 13.9 Subtree stop
 
-Cancel a child whose agent ignores cancellation:
+Cancel a subagent whose agent ignores cancellation:
 after the grace period its instances stop, metering stops, renewals are refused, and `cancel` resolves.
 During the stop, a `send` into the subtree and a spawn from inside both answer `stopping`.
-Cancel a run in each blocked phase: each fails `cancelled`, a pending child stays pending,
+Cancel a run in each blocked phase: each fails `cancelled`, a pending subagent stays pending,
 and a run whose outcome was released before the mark stays `done`.
 Drop the `cancel` call right after it starts: the stop still completes.
 
 ### 13.10 Lost machine
 
-Cut off a child's machine mid-run:
+Cut off a subagent's machine mid-run:
 within the lease timeout its `last-sent-run` is `failed(interrupted)` and its `live` status shows `last-run` ended `interrupted`;
 a later write from that machine is rejected;
 the next run shows `blocked(placement-delay)`;
@@ -1236,25 +1236,25 @@ the journal ends the interrupted run with `unresolved` op results.
 
 ### 13.11 Budgets
 
-Spend in a grandchild counts against its parent and root.
-Spend a root's tokens: further model calls below are refused and children are `halted(exhausted(max-total-tokens))`.
-Spend a child's own `max-runs`: it is `halted(exhausted(max-runs))` and `send` answers `halted`.
-Let a child's own `max-duration` pass: it ends `ended(some(exhausted(max-duration)))` and its children end `ended(some(parent-ended))`.
-Give one child `spawn` and have its subtree start runs until refused: the root can still start a run and spawn a child.
+Spend in a subagent's own subagent counts against its parent and root.
+Spend a root's tokens: further model calls below are refused and subagents are `halted(exhausted(max-total-tokens))`.
+Spend a subagent's own `max-runs`: it is `halted(exhausted(max-runs))` and `send` answers `halted`.
+Let a subagent's own `max-duration` pass: it ends `ended(some(exhausted(max-duration)))` and its subagents end `ended(some(parent-ended))`.
+Give one subagent `spawn` and have its subtree start runs until refused: the root can still start a run and spawn a subagent.
 A sibling's `get-lineage` shows only coarse ancestor figures.
 A provider that reports no usage is charged the full reservation.
 
 ### 13.12 Structured only
 
-A child that writes text in its reply, finish reason and model name:
+A subagent that writes text in its reply, finish reason and model name:
 the caller sees only the structured value and the implementer's own fields,
-in the outcome and in the `finish` of the child's `live` status.
-A child whose provider refuses: the outcome finishes `refusal` with no structured value and no reply, not `output-rejected`.
+in the outcome and in the `finish` of the subagent's `live` status.
+A subagent whose provider refuses: the outcome finishes `refusal` with no structured value and no reply, not `output-rejected`.
 
 ### 13.13 Sessions apart
 
 The same component in two sessions on a host that shares workloads: `disabled`.
-Two sibling components: neither sees the other's children.
+Two sibling components: neither sees the other's subagents.
 
 ### 13.14 Same-run loading
 
@@ -1264,18 +1264,18 @@ A hung rollout answers `unavailable` after the deadline and the tool component s
 
 ### 13.15 Handles
 
-End a child through its handle: the handle is consumed and the child ends.
-Crash a caller holding handles: the children are unaffected and reachable by name.
-Pass a handle to another component: each method answers as 7.17 says, and the child is untouched.
+End a subagent through its handle: the handle is consumed and the subagent ends.
+Crash a caller holding handles: the subagents are unaffected and reachable by name.
+Pass a handle to another component: each method answers as 7.17 says, and the subagent is untouched.
 
-### 13.16 No child-chosen text upward
+### 13.16 No subagent-chosen text upward
 
-A child with `spawn` names its own runs and children with arbitrary text:
-the grandparent's `list-children` with `descendants` shows no names,
+A subagent with `spawn` names its own runs and subagents with arbitrary text:
+the grandparent's `list-subagents` with `descendants` shows no names,
 no run ids in a `live` status (`activity.running` and `last-run.run` are `none`),
 and pending states with ids only.
-A child whose run finishes `other` with text shows an empty string there at every depth.
-A child given no `spawn` lists no sessions, and no child's listing shows its parent or siblings.
+A subagent whose run finishes `other` with text shows an empty string there at every depth.
+A subagent given no `spawn` lists no sessions, and no subagent's listing shows its parent or siblings.
 
 ### 13.17 Disabled powers
 
@@ -1289,12 +1289,12 @@ the model is offered `find_tools` but not `load_tools`,
 and a call to `load_tools` by name answers `unknown-tool`.
 The reverse holds for loading without discovery.
 
-### 13.19 Attachments into a child
+### 13.19 Attachments into a subagent
 
-Send a child a stored attachment from the caller's session: the child receives a copy under its own id.
+Send a subagent a stored attachment from the caller's session: the subagent receives a copy under its own id.
 Send one from another session: `invalid`.
-Send a URL the caller may reach and the child may not: the child receives the content, and no egress.
-Have a child with no egress return a URL attachment: the outcome is rejected, and nothing fetches the URL under the caller's egress.
+Send a URL the caller may reach and the subagent may not: the subagent receives the content, and no egress.
+Have a subagent with no egress return a URL attachment: the outcome is rejected, and nothing fetches the URL under the caller's egress.
 
 ### 13.20 Watches end with a reason
 
@@ -1310,8 +1310,8 @@ Load one approved for one function, set it aside, and load it again for every fu
 
 ### 13.22 Losing the power to spawn
 
-Withdraw `spawn` from a caller with a pending child and a running one:
-the pending child ends `ended(some(revoked))`, and the running one stops and is `halted(revoked)`.
+Withdraw `spawn` from a caller with a pending subagent and a running one:
+the pending subagent ends `ended(some(revoked))`, and the running one stops and is `halted(revoked)`.
 
 ### 13.23 Admission subjects
 
@@ -1320,9 +1320,9 @@ Have policy refuse a tool component inside the ceiling: `denied`.
 
 ### 13.24 Schema mismatches
 
-Spawn a child with `structured-only` whose harness returns an answer that is not JSON, with no structured value:
+Spawn a subagent with `structured-only` whose harness returns an answer that is not JSON, with no structured value:
 the run fails `output-rejected`, whose detail quotes nothing of the answer,
-and the child's `live` status shows its `last-run` as `replied`.
+and the subagent's `live` status shows its `last-run` as `replied`.
 Have its harness instead end the run with `run-error.output-rejected`: the run fails `failed`.
 
 ## 14. Notes on particular runtimes (not normative)

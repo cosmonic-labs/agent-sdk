@@ -153,7 +153,7 @@ Two things follow for a harness:
 - Handle every case of every variant, including the `other` case where a variant defines one, and never parse their detail strings.
 - Pin the version you build against. Expect to rebuild for a minor version, or for any release if you enable an unstable feature.
 
-Tool discovery needs no new interface. A host that offers it adds its own `find_tools` and `load_tools` tools to `tools.list`, and the harness calls them like any other tool. A harness that lists the tools again before each model call offers a loaded tool on the model's next call. Interfaces for spawning child agents are in design and not part of any release.
+Tool discovery needs no new interface. A host that offers it adds its own `find_tools` and `load_tools` tools to `tools.list`, and the harness calls them like any other tool. A harness that lists the tools again before each model call offers a loaded tool on the model's next call. Interfaces for spawning subagents are in design and not part of any release.
 
 ## Host conventions
 

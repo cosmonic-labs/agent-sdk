@@ -44,9 +44,9 @@ allow.
 
 - **Writing an agent:** target the `agent` world, or `runnable-agent` to be
   driven through `run`. Read [Running an agent](#running-an-agent) and
-  [What an agent sees](#what-an-agent-sees). To load tools or start child
+  [What an agent sees](#what-an-agent-sees). To load tools or start subagent
   agents while it works, see [docs/spawn](docs/spawn/README.md); to let
-  those children exchange messages, see [docs/peers](docs/peers/README.md).
+  those subagents exchange messages, see [docs/peers](docs/peers/README.md).
 - **Writing a tool:** read
   [What makes a component a tool](#what-makes-a-component-a-tool), then export
   a typed interface of your own. Export `tools` only to bridge tools defined
@@ -173,13 +173,13 @@ with the same catalog, approvals and function budget.
 
 `session-tree` and `spawn` (unstable behind `agent-spawn`)
 let an agent read the session tree it belongs to and its remaining budget,
-and start named child agent sessions (often called subagents), possibly on other machines.
-A child's reach never exceeds its ancestors'.
+and start named subagents (agent sessions of their own), possibly on other machines.
+A subagent's reach never exceeds its ancestors'.
 See [docs/spawn](docs/spawn/README.md), its [rationale](docs/spawn/RATIONALE.md)
 and [conformance](docs/spawn/CONFORMANCE.md) requirements.
 
 `peers` (unstable behind `agent-swarm`) gives a session a mailbox,
-so a parent and the children it chose can exchange plain-text messages while they run.
+so a parent and the subagents it chose can exchange plain-text messages while they run.
 The implementer routes every message and stamps its sender, and no message carries authority.
 See [docs/peers](docs/peers/README.md) and its [conformance](docs/peers/CONFORMANCE.md) requirements.
 
@@ -306,5 +306,5 @@ the split and use `other(string)` everywhere; their error variants move to
 `other(option<string>)` at the next breaking release, and their other
 variants keep `other(string)`. `finish` is the one released variant whose
 `other` carries text the agent wrote; wherever that text could reach someone
-it should not, such as a child's status shown to its parent, the implementer
+it should not, such as a subagent's status shown to its parent, the implementer
 replaces it with an empty string.

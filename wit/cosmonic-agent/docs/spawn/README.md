@@ -4,15 +4,15 @@ An agent often needs to load tools or spawn additional agents.
 These interfaces support both needs.
 
 * **Tool loading** adds a tool component to the agent's own session while it works.
-* **Spawn** starts a child agent session (often called a subagent),
+* **Spawn** starts a subagent: an agent session of its own,
   with its own model, tools, and budget, and collects what it returns.
 
 ```mermaid
 flowchart TD
     root["Root session<br>(finite tokens and time)"]
-    auth["Child<br>reviewer-pr-42-auth"]
-    billing["Child<br>reviewer-pr-42-billing"]
-    grand["Grandchild<br>(only if its parent holds spawn)"]
+    auth["Subagent<br>reviewer-pr-42-auth"]
+    billing["Subagent<br>reviewer-pr-42-billing"]
+    grand["Subagent of a subagent<br>(only if its parent holds spawn)"]
     root -->|"spawn-budget caps it"| auth
     root -->|"spawn-budget caps it"| billing
     auth -.->|"spawn-budget caps it"| grand
@@ -21,7 +21,7 @@ flowchart TD
     billing -->|"spend counts here too"| root
 ```
 
-A parent sets each child's budget when it spawns it,
+A parent sets each subagent's budget when it spawns it,
 and everything a session spends also counts against every session above it,
 so a root's budget bounds its whole tree.
 
@@ -29,7 +29,7 @@ This page explains the model and walks through common tasks.
 [RATIONALE.md](RATIONALE.md) explains why the design is what it is,
 [CONFORMANCE.md](CONFORMANCE.md) says what a host and an implementer must do,
 and [Coordinate subagents with spawn](../../../../docs/guides/coordinating-subagents.md)
-shows how to coordinate several children from a parent's code.
+shows how to coordinate several subagents from a parent's code.
 
 ## Glossary
 
@@ -39,8 +39,8 @@ shows how to coordinate several children from a parent's code.
 | Tool component | One component, with its own grants, that offers tools: a typed tool (exports its own interfaces), or a bridge that exports `cosmonic:agent/tools`, such as an MCP bridge. |
 | Session | The conversation that persists across runs, identified by a session id. |
 | Run | One call of `run` on a session, from an incoming message to an outcome, with any number of model and tool calls between. A parent names each run it sends with a run id. |
-| Child | A session another session spawned, running in its own workload and inheriting nothing. |
-| Session tree | A root session and every session spawned below it, which works like an OS process tree: each session has one parent, and its children and their descendants sit below it. |
+| Subagent | A session another session spawned, running in its own workload and inheriting nothing. |
+| Session tree | A root session and every session spawned below it, which works like an OS process tree: each session has one parent, and its subagents and their descendants sit below it. |
 | Reach | What a component can actually touch: its grants, limited to the interfaces it imports. |
 | Ceiling | What a caller may add without asking anyone: its own reach plus tool components already approved for it. |
 | Grantor | Whoever may approve a request beyond a ceiling: a person, policy a person wrote, or an auditor the host installs by policy. Never a session in the requesting tree. |
@@ -72,7 +72,7 @@ an agent may import what the `agent` world offers and the powers its parent gave
 while a tool component gets only function-less type interfaces (CONFORMANCE 3.3).
 An import that neither its role nor its grants cover means the component is refused.
 A tool that cannot open a socket is then a property of the binary, not a promise.
-An agent loads, sets aside or hands to a child a whole tool component, never a single tool,
+An agent loads, sets aside or hands to a subagent a whole tool component, never a single tool,
 because reach and approval belong to the component.
 
 ### What `load` returns
@@ -94,16 +94,16 @@ flowchart TD
 A catalog tool component within the caller's ceiling needs no grantor.
 `load` also answers with an error when it is refused or malformed (`tool-load-error`).
 
-### Delegating to a child
+### Delegating to a subagent
 
-A parent hands a child a task and later collects one outcome.
-It never sees the child's tool calls or conversation:
+A parent hands a subagent a task and later collects one outcome.
+It never sees the subagent's tool calls or conversation:
 
 ```mermaid
 sequenceDiagram
     participant P as Parent agent
     participant I as Implementer
-    participant C as Child session
+    participant C as Subagent session
     P->>I: spawn(name, request, first run "review")
     I->>C: admit and start run "review"
     I-->>P: subagent handle
@@ -115,7 +115,7 @@ sequenceDiagram
     C->>I: outcome
     I->>I: check output shape and size
     I-->>P: run-outcome
-    P->>I: end(child)
+    P->>I: end(subagent)
     I->>C: cancel what runs below, then end
 ```
 
@@ -123,9 +123,9 @@ sequenceDiagram
 so the parent can do other work and wait later, even from a later run.
 `watch-run` follows any run the parent sent, including the first, as often as it likes.
 
-A parent reads two things about a child in its `session-info`.
-`state` says where the child stands; once admitted, it is `live`
-with the child's `session-status`:
+A parent reads two things about a subagent in its `session-info`.
+`state` says where the subagent stands; once admitted, it is `live`
+with the subagent's `session-status`:
 what is in progress, whether it holds something for a person,
 and how its last run ended, whoever started it.
 `last-sent-run` says how the last run this parent sent there stands, as the parent sees it,
@@ -139,9 +139,9 @@ Each power is its own import, so a component's world says exactly what it may do
 | --- | --- |
 | `tool-discovery` | ask which tool components are available |
 | `tool-loading` | load tool components into itself and set them aside |
-| `session-tree` | read the session tree it belongs to: where it sits, its remaining budget, and the sessions below it (every spawned child may) |
-| `spawn` | start child agent sessions and drive them |
-| `peers` | exchange plain-text messages with its parent, its siblings, and its own children that hold the power too ([docs/peers](../peers/README.md)) |
+| `session-tree` | read the session tree it belongs to: where it sits, its remaining budget, and the sessions below it (every spawned subagent may) |
+| `spawn` | start subagent sessions and drive them |
+| `peers` | exchange plain-text messages with its parent, its siblings, and its own subagents that hold the power too ([docs/peers](../peers/README.md)) |
 
 Reading the session tree and acting on it are separate powers:
 `session-tree` only reads, and `spawn` is the only power that acts.
@@ -153,8 +153,8 @@ so the import list shows exactly which powers it holds.
 | Component | Usually imports | Exports |
 | --- | --- | --- |
 | An agent that finds and loads its own tools | `tool-discovery`, `tool-loading` | `run` |
-| An agent that delegates to children | `spawn`, `session-tree` | `run` |
-| A spawned child | `session-tree`, and the powers its parent gave it | `run` |
+| An agent that delegates to subagents | `spawn`, `session-tree` | `run` |
+| A spawned subagent | `session-tree`, and the powers its parent gave it | `run` |
 | A component that watches a subtree without driving it | `session-tree` | |
 | An implementer or a test double | | the interfaces it serves, and `tools` with `tool-loading` |
 
@@ -182,7 +182,7 @@ plus a few helpers a harness writes once and the bindings do not provide:
 and `structured` parses a run outcome's structured value.
 Strings are passed as `&str` throughout; whether a record is passed by value or by reference
 depends on your bindings' settings, so adjust the few `clone` calls to match.
-For tasks that pass work between several children (a pipeline, a review loop, or fan-out and fan-in),
+For tasks that pass work between several subagents (a pipeline, a review loop, or fan-out and fan-in),
 see [Coordinate subagents with spawn](../../../../docs/guides/coordinating-subagents.md).
 
 ### Find a tool and use it in the same run
@@ -251,7 +251,7 @@ What happens:
   loading it again brings it back with no new approval (`offered`, or `next-run` where only the next run can call it),
   after the same checks, setting another aside if the budget needs room (6.10).
 
-### Delegate a review to children
+### Delegate a review to subagents
 
 Goal: have two reviewers work on parts of a pull request at once,
 and get a typed verdict from each.
@@ -273,7 +273,7 @@ let request = SpawnRequest {
     budget: SpawnBudget { max_runs: Some(3), max_steps_per_run: Some(12), ..Default::default() },
     powers: vec![], // no powers of its own
 };
-// Child names and run ids are 1 to 64 characters of [a-z0-9-].
+// Subagent names and run ids are 1 to 64 characters of [a-z0-9-].
 let first = |msg: &str| Some(FirstRun { run_id: "review".into(), message: user(msg) });
 
 // Two reviewers start and work at once; neither waits on the other.
@@ -296,19 +296,19 @@ futures::try_join!(Subagent::end(auth), Subagent::end(billing))?;
 
 What happens:
 
-- A child takes one run at a time, so work that should run in parallel goes to separate children.
-- The parent names each child and each run, and a name is also an idempotency key:
-  spawning `reviewer-pr-42-auth` again with the same values returns the same child,
+- A subagent takes one run at a time, so work that should run in parallel goes to separate subagents.
+- The parent names each subagent and each run, and a name is also an idempotency key:
+  spawning `reviewer-pr-42-auth` again with the same values returns the same subagent,
   and sending run `review` to it again returns the same run (7.7, 7.9).
-  The implementer assigns the child's session id.
-- The reply and the structured value are the child's words, even when the value matches its schema:
+  The implementer assigns the subagent's session id.
+- The reply and the structured value are the subagent's words, even when the value matches its schema:
   treat them as untrusted content (7.20).
 - If the request needs a grantor,
-  the child waits in state `pending` and its first run as `blocked(admission)` (7.2).
+  the subagent waits in state `pending` and its first run as `blocked(admission)` (7.2).
 - The parent sees contentless progress and the final outcome, never a reviewer's tool calls or conversation;
   an outcome over `max-output-bytes` fails `output-rejected` (7.21).
 
-### Collect children's results in a later run
+### Collect subagents's results in a later run
 
 Goal: start long work in one run, end that run, and pick up the results in a later one.
 
@@ -317,17 +317,17 @@ Goal: start long work in one run, end that run, and pick up the results in a lat
 for topic in ["pricing", "competitors", "regulation"] {
     let c = spawn::spawn(&format!("research-{topic}"), request_for(topic),
         Some(FirstRun { run_id: "r1".into(), message: user(topic) })).await?;
-    drop(c); // releases the reference; the child keeps working
+    drop(c); // releases the reference; the subagent keeps working
 }
 
 // Run 2, maybe on another machine: where does each stand?
-let (mut children, done) = session_tree::list_children(ChildQuery { descendants: false }).await?;
-while let Some(info) = children.next().await {
+let (mut subagents, done) = session_tree::list_subagents(SubagentQuery { descendants: false }).await?;
+while let Some(info) = subagents.next().await {
     // info.name = Some("research-pricing"), info.session_id = "ses-41d2…",
     // info.last_sent_run = Some(SentRun { run_id: "r1", state: RunState::Done })
     if let Some(SentRun { run_id, state: RunState::Done }) = &info.last_sent_run {
-        let child = spawn::get_subagent(info.name.as_deref().unwrap()).await?;
-        let notes = child.wait(run_id).await?;
+        let subagent = spawn::get_subagent(info.name.as_deref().unwrap()).await?;
+        let notes = subagent.wait(run_id).await?;
         // ...
     }
 }
@@ -337,15 +337,15 @@ done.await?;
 What happens:
 
 - Dropping a handle releases the reference only;
-  `get-subagent` finds the child again by name from any later run (7.8, 7.17).
-- `watch-children` streams the same records within a run (11.2).
-- If a child's machine is lost mid-run, its `last-sent-run` becomes `failed(interrupted)` rather than hanging,
+  `get-subagent` finds the subagent again by name from any later run (7.8, 7.17).
+- `watch-subagents` streams the same records within a run (11.2).
+- If a subagent's machine is lost mid-run, its `last-sent-run` becomes `failed(interrupted)` rather than hanging,
   and a later `send` starts a new run (8.2).
-- `cancel` and `end` reach everything below the child (section 9).
+- `cancel` and `end` reach everything below the subagent (section 9).
 
 ### Read untrusted content in quarantine
 
-Goal: have a child read an untrusted message and return only a small, validated value.
+Goal: have a subagent read an untrusted message and return only a small, validated value.
 
 ```rust
 let reader = SpawnRequest {
@@ -355,9 +355,9 @@ let reader = SpawnRequest {
     budget: SpawnBudget { max_runs: Some(1), max_steps_per_run: Some(1), ..Default::default() },
     ..base
 };
-let child = spawn::spawn("triage-msg-881", reader,
+let subagent = spawn::spawn("triage-msg-881", reader,
     Some(FirstRun { run_id: "triage".into(), message: user(&untrusted_email) })).await?;
-let triage: Triage = child.wait("triage").await?.structured()?;
+let triage: Triage = subagent.wait("triage").await?.structured()?;
 ```
 
 What happens:
@@ -372,11 +372,11 @@ What happens:
   which the approver can see.
   Its prompts reach only its model's provider:
   use a model binding without provider-run tools (3.8).
-- The parent still sees exact counts and times for its direct child,
+- The parent still sees exact counts and times for its direct subagent,
   so the reader can signal a little through how much it spends and when.
-  Below direct children those figures are coarse (7.15).
+  Below direct subagents those figures are coarse (7.15).
 - An import list shows what a component can call directly, not where data flows.
-  This narrows what a manipulated child can do and say;
+  This narrows what a manipulated subagent can do and say;
   it does not stop it being manipulated.
 
 ## Using the unstable features
