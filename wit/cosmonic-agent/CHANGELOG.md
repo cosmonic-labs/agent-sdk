@@ -27,3 +27,7 @@ A patch release. No stable type changes.
   This is a breaking change for components compiled against the unstable `agent-spawn` types in 0.4.5.
   A request that names `peers` with a `structured-only` output is `invalid`,
   and an implementer that does not serve `peers` answers `invalid` to the power.
+- `spawn` (unstable, `agent-spawn`) renames the `child-session` resource to `subagent`,
+  `get-child` to `get-subagent`, and `child-error` to `subagent-error`.
+  Nothing else about them changes, and the caller's side of the relationship is still `parent`.
+  A breaking change for components compiled against 0.4.5; there is no alias for the old names.

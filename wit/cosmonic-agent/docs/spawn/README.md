@@ -106,7 +106,7 @@ sequenceDiagram
     participant C as Child session
     P->>I: spawn(name, request, first run "review")
     I->>C: admit and start run "review"
-    I-->>P: child-session handle
+    I-->>P: subagent handle
     P->>I: watch-run("review")
     I-->>P: progress, then the outcome
     P->>I: get-info()
@@ -291,7 +291,7 @@ let progress = auth.watch_run("review").await?.progress; // working, blocked, co
 
 let (a, b) = futures::join!(auth.wait("review"), billing.wait("review"));
 let (auth_review, billing_review): (Review, Review) = (a?.structured()?, b?.structured()?);
-futures::try_join!(ChildSession::end(auth), ChildSession::end(billing))?;
+futures::try_join!(Subagent::end(auth), Subagent::end(billing))?;
 ```
 
 What happens:
@@ -326,7 +326,7 @@ while let Some(info) = children.next().await {
     // info.name = Some("research-pricing"), info.session_id = "ses-41d2…",
     // info.last_sent_run = Some(SentRun { run_id: "r1", state: RunState::Done })
     if let Some(SentRun { run_id, state: RunState::Done }) = &info.last_sent_run {
-        let child = spawn::get_child(info.name.as_deref().unwrap()).await?;
+        let child = spawn::get_subagent(info.name.as_deref().unwrap()).await?;
         let notes = child.wait(run_id).await?;
         // ...
     }
@@ -337,7 +337,7 @@ done.await?;
 What happens:
 
 - Dropping a handle releases the reference only;
-  `get-child` finds the child again by name from any later run (7.8, 7.17).
+  `get-subagent` finds the child again by name from any later run (7.8, 7.17).
 - `watch-children` streams the same records within a run (11.2).
 - If a child's machine is lost mid-run, its `last-sent-run` becomes `failed(interrupted)` rather than hanging,
   and a later `send` starts a new run (8.2).
@@ -402,4 +402,4 @@ its generated `add_to_linker` takes.
 | [`tool-loading.wit`](../../tool-loading.wit) | `tool-loading` |
 | [`spawn-types.wit`](../../spawn-types.wit) | Session state, runs, budgets |
 | [`session-tree.wit`](../../session-tree.wit) | `session-tree` |
-| [`spawn.wit`](../../spawn.wit) | `spawn` and the `child-session` resource |
+| [`spawn.wit`](../../spawn.wit) | `spawn` and the `subagent` resource |

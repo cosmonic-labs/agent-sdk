@@ -78,7 +78,7 @@ const FIX: &str = "Your last answer did not match the requested schema. Answer a
 /// Send `text` to a child spawned with a structured shape and return its
 /// checked value. An answer in the wrong shape is asked to be corrected, at
 /// most twice. A refusal or a filtered answer is an error, never a value.
-async fn ask(child: &ChildSession, id: &str, text: &str, fix: &str) -> Result<Value, Error> {
+async fn ask(child: &Subagent, id: &str, text: &str, fix: &str) -> Result<Value, Error> {
     let mut message = text;
     for attempt in 0..3 {
         let run = child.send(&format!("{id}-{attempt}"), user(message)).await?;
@@ -101,7 +101,7 @@ async fn ask(child: &ChildSession, id: &str, text: &str, fix: &str) -> Result<Va
 }
 
 /// Send `text` to a child spawned with `reply` and return its reply's text.
-async fn say(child: &ChildSession, id: &str, text: &str) -> Result<String, Error> {
+async fn say(child: &Subagent, id: &str, text: &str) -> Result<String, Error> {
     let run = child.send(id, user(text)).await?;
     Ok(reply_text(&run.outcome.await?))
 }
@@ -219,7 +219,7 @@ Fan-in is a join, which code does well. The root ranks on an enum, forwards each
 
 - **The root stays in a run for the whole task.** The relay loop is the root's run, so it holds the root session and counts against the root's duration budget. With no root model in the loop, it spends no root tokens.
 - **A child speaks only by ending its run.** A child that discovers something reaches the others only after it finishes, and a child with a question ends its run and is resumed with the answer in its next one.
-- **Routing state lives in the root's memory.** The children and their last runs survive a restart, and `get-child` and `get-info` find them again, but which versions were seen and who was told what must be rebuilt by the root's code.
+- **Routing state lives in the root's memory.** The children and their last runs survive a restart, and `get-subagent` and `get-info` find them again, but which versions were seen and who was told what must be rebuilt by the root's code.
 - **Each pattern needs its own routing code.** New kinds of coordination mean new rules in the root.
 
 ## Takeaways

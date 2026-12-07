@@ -670,7 +670,7 @@ so it never collides with an id the caller chose.
 | --- | --- |
 | A child's run outcomes | at least the 16 most recent per child; `wait` on an older run answers `failed(expired)` |
 | Ended children in listings | a retention window (recommended the 100 most recent per tree) |
-| An ended child, through `get-child` by name | the session's life; `wait`, `cancel` and `end` on it are ok |
+| An ended child, through `get-subagent` by name | the session's life; `wait`, `cancel` and `end` on it are ok |
 
 ### 7.9 Joint acceptance
 
@@ -780,17 +780,17 @@ so a handle passed to another component acts on nothing:
 If it fails before marking the subtree, nothing changed.
 Once the mark is set, ending is durable:
 the implementer completes it whatever happens to the call,
-and a repeated `end` (through `get-child`) is idempotent and resolves when it is done.
+and a repeated `end` (through `get-subagent`) is idempotent and resolves when it is done.
 
 ### 7.19 Resources served across stores
 
-The only resource here is `spawn.child-session`, and it carries nothing but the child's name and owner:
+The only resource here is `spawn.subagent`, and it carries nothing but the child's name and owner:
 all state is in the session store.
 Where a runtime keeps an implementer-side object for each handle a caller holds,
 a caller that crashes may leave that object behind (14.2).
 Keep it small, one per caller and name,
 and reclaim those whose caller's workload has stopped.
-Durability never depends on a handle: `get-child` reaches the same child by name from any run or machine.
+Durability never depends on a handle: `get-subagent` reaches the same child by name from any run or machine.
 
 ### 7.20 Who wrote each outcome field
 
@@ -1208,7 +1208,7 @@ Remove a parent's entry a child's tool component rested on: the child loses it b
 
 Send run `r1`, drop the reply, send `r1` again with the same message: one run.
 With another message: `name-taken`.
-Drop the handle, call `get-child` from a fresh instance: the same child, `watch-run` on `r1` follows it, and `wait` on `r1` returns its outcome.
+Drop the handle, call `get-subagent` from a fresh instance: the same child, `watch-run` on `r1` follows it, and `wait` on `r1` returns its outcome.
 Spawn a name again with the same request but a JSON schema whose keys are reordered: `name-taken`.
 Withdraw the caller's `spawn` power, then retry: `disabled`, not the existing child.
 
