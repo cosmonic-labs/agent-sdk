@@ -10,7 +10,7 @@ A patch release. No stable type changes.
 
 ### Added
 
-- `peers` (unstable, behind the new `agent-peers` feature, which needs `agent-spawn`):
+- `peers` (unstable, behind the new `agent-swarm` feature, which needs `agent-spawn` and the three features it needs):
   a mailbox for each session that holds the power, served by the implementer.
   `list-peers`, `send`, `forward`, and `receive` exchange plain-text messages between a parent,
   its children, and those children's siblings.

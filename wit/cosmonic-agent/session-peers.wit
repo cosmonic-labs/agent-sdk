@@ -2,9 +2,10 @@ package cosmonic:agent@0.4.6;
 
 /// The caller may exchange plain-text messages with its peers: its parent,
 /// its siblings and its own children in the session tree, each only if it
-/// holds this power too. Unstable behind `agent-peers`, which needs
-/// `agent-spawn`: peers come from spawning, and a child holds this power
-/// only when its parent gave it `agent-power.peers`.
+/// holds this power too. Unstable behind `agent-swarm`, which needs
+/// `agent-spawn` and with it the three features `agent-spawn` needs: peers
+/// come from spawning, and a child holds this power only when its parent
+/// gave it `agent-power.peers`.
 ///
 /// Every session that holds the power has one mailbox. Like `session` and
 /// `run`, nothing here names it: the implementer binds the caller's own.
@@ -30,14 +31,14 @@ package cosmonic:agent@0.4.6;
 /// Stopping a subtree reaches its mailboxes: reads waiting there end
 /// `stopping`, sends from or into it are refused, and the messages they
 /// hold are dropped.
-@unstable(feature = agent-peers)
+@unstable(feature = agent-swarm)
 interface peers {
-    @unstable(feature = agent-peers)
+    @unstable(feature = agent-swarm)
     use wasi:clocks/types@0.3.0.{duration};
 
     /// One of the caller's peers, named relative to the caller. Names are
     /// the ones a parent gave its children at `spawn`.
-    @unstable(feature = agent-peers)
+    @unstable(feature = agent-swarm)
     variant peer {
         /// The session that spawned the caller.
         parent,
@@ -53,7 +54,7 @@ interface peers {
     }
 
     /// Who first wrote a forwarded message, as its reader can know it.
-    @unstable(feature = agent-peers)
+    @unstable(feature = agent-swarm)
     variant original-sender {
         /// A session the caller can name: its parent, a child of its
         /// parent or one of its own children. It need not be one the
@@ -70,7 +71,7 @@ interface peers {
     }
 
     /// One message in the caller's mailbox.
-    @unstable(feature = agent-peers)
+    @unstable(feature = agent-swarm)
     record message {
         /// Its number in this mailbox. Numbers rise by acceptance order,
         /// start at 1 and are never reused, so `seq` is the cursor
@@ -91,7 +92,7 @@ interface peers {
     /// Why `send` or `forward` delivered nothing. Detail strings in this
     /// and the other error here are diagnostic: the implementer's own
     /// words, safe to show the caller, never to be parsed.
-    @unstable(feature = agent-peers)
+    @unstable(feature = agent-swarm)
     variant send-error {
         /// The caller holds no mailbox. Permanent.
         disabled,
@@ -125,7 +126,7 @@ interface peers {
     }
 
     /// Why `receive` or `list-peers` returned nothing.
-    @unstable(feature = agent-peers)
+    @unstable(feature = agent-swarm)
     variant receive-error {
         /// The caller holds no mailbox. Permanent.
         disabled,
@@ -144,7 +145,7 @@ interface peers {
     /// siblings, then its own children, each only if it holds this power,
     /// has started and has not ended. Siblings and children are listed
     /// oldest first. May be empty.
-    @unstable(feature = agent-peers)
+    @unstable(feature = agent-swarm)
     list-peers: async func() -> result<list<peer>, receive-error>;
 
     /// Put `body` in `to`'s mailbox, stamped with the caller as its sender.
@@ -153,7 +154,7 @@ interface peers {
     ///
     /// A send whose answer is lost may have been delivered: sending again
     /// delivers a second message.
-    @unstable(feature = agent-peers)
+    @unstable(feature = agent-swarm)
     send: async func(to: peer, body: string) -> result<_, send-error>;
 
     /// Put a copy of message `seq` from the caller's own mailbox in `to`'s,
@@ -164,7 +165,7 @@ interface peers {
     /// message can be forwarded while the caller's mailbox still holds it,
     /// which it does at least until the caller reads past it. Otherwise as
     /// `send`, the send limit included.
-    @unstable(feature = agent-peers)
+    @unstable(feature = agent-swarm)
     forward: async func(to: peer, seq: u64) -> result<_, send-error>;
 
     /// The messages in the caller's mailbox numbered above `after`, oldest
@@ -182,6 +183,6 @@ interface peers {
     /// was handled: those no longer count as unread, and may be dropped
     /// once the mailbox needs the room. Until then a message is returned
     /// again by any call whose `after` is below it.
-    @unstable(feature = agent-peers)
+    @unstable(feature = agent-swarm)
     receive: async func(after: u64, max: u32, wait: duration) -> result<list<message>, receive-error>;
 }

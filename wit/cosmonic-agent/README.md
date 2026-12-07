@@ -178,7 +178,7 @@ A child's reach never exceeds its ancestors'.
 See [docs/spawn](docs/spawn/README.md), its [rationale](docs/spawn/RATIONALE.md)
 and [conformance](docs/spawn/CONFORMANCE.md) requirements.
 
-`peers` (unstable behind `agent-peers`) gives a session a mailbox,
+`peers` (unstable behind `agent-swarm`) gives a session a mailbox,
 so a parent and the children it chose can exchange plain-text messages while they run.
 The implementer routes every message and stamps its sender, and no message carries authority.
 See [docs/peers](docs/peers/README.md) and its [conformance](docs/peers/CONFORMANCE.md) requirements.
@@ -274,16 +274,17 @@ hosts and agents adopt it.
   the host serves, are additive.
 - Published artifacts never change. Interfaces that may still move are behind
   `@unstable` features (`agent-run`, `agent-session-status`,
-  `agent-tool-loading`, `agent-spawn` and `agent-peers` today). An unstable item can change
+  `agent-tool-loading`, `agent-spawn` and `agent-swarm` today). An unstable item can change
   shape in any patch release, and no compatibility holds across patches for
   it, so a consumer of an unstable feature pins the exact version.
 - `agent-run` and `agent-tool-loading` can each be enabled on their own.
   `agent-session-status` requires `agent-run`. Enable all three when using
-  `agent-spawn`, and `agent-spawn` too when using `agent-peers`. CI checks
-  each of these combinations. A stable item
+  `agent-spawn`, and all four when using `agent-swarm` (the gate on `peers`).
+  `agent-spawn` does not resolve without its three, so neither does
+  `agent-swarm`. CI checks each of these combinations. A stable item
   cannot use an unstable one, so features stabilize in that order:
   `agent-run`, then `agent-session-status` and `agent-tool-loading`, then
-  `agent-spawn`, then `agent-peers`.
+  `agent-spawn`, then `agent-swarm`.
 - Versions never contain "draft".
 
 ### Catch-all cases
