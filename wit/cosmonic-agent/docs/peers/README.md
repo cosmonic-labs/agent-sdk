@@ -155,8 +155,11 @@ world researcher {
 
 ## Using the unstable feature
 
-**Status: unstable.** `peers` is part of `cosmonic:agent` 0.4.6, behind the `agent-peers` feature,
-which also needs `agent-spawn` and everything `agent-spawn` needs.
+**Status: unstable.** `peers` is part of `cosmonic:agent` 0.4.6, behind the `agent-swarm` feature.
+`agent-swarm` needs `agent-spawn`, and `agent-spawn` needs `agent-run`, `agent-session-status`, and `agent-tool-loading`,
+because its types use theirs. The five together are the smallest set that resolves:
+for wit-bindgen, `features: ["agent-run", "agent-session-status", "agent-tool-loading", "agent-spawn", "agent-swarm"]`.
+The interface is still named `peers`; "swarm" is the name of what you build with it and `spawn`.
 It may change in any patch release, so pin the exact version.
 
 | File | Contents |

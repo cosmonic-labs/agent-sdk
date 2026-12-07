@@ -67,6 +67,9 @@ jobs:
             dir: wit/cosmonic-agent
             # Update these combinations when a feature or its prerequisites change.
             # Each line checks one feature with only the prerequisites it needs.
+            # agent-swarm needs agent-spawn, and agent-spawn's types use the
+            # other three, so the five together are the smallest set that
+            # holds agent-swarm; agent-spawn does not resolve without them.
             # wasm-tools gates a type used from another package by the first
             # reference to it in file-name order, so a file behind a later
             # feature must sort after the files of the features it needs
@@ -76,7 +79,7 @@ jobs:
               agent-tool-loading
               agent-run,agent-session-status
               agent-run,agent-session-status,agent-tool-loading,agent-spawn
-              agent-run,agent-session-status,agent-tool-loading,agent-spawn,agent-peers
+              agent-run,agent-session-status,agent-tool-loading,agent-spawn,agent-swarm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
