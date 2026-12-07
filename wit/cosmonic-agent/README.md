@@ -7,9 +7,10 @@ host uses to hand it work. The host decides what each of those reaches, so the
 agent never holds an endpoint or a credential. This page is the design note for
 the package: how the pieces fit, and what a host, an agent or a tool author can
 rely on. The `.wit` files are the contract;
-[`world.wit`](world.wit) lists the worlds, and
+[`world.wit`](world.wit) lists the worlds,
 [docs/migrating-to-0.4.md](docs/migrating-to-0.4.md) lists what changed from
-0.3.0.
+0.3.0, and [CHANGELOG.md](CHANGELOG.md) lists what each release since 0.4.6
+changed.
 
 ## Two sides of an agent
 
@@ -44,7 +45,8 @@ allow.
 - **Writing an agent:** target the `agent` world, or `runnable-agent` to be
   driven through `run`. Read [Running an agent](#running-an-agent) and
   [What an agent sees](#what-an-agent-sees). To load tools or start child
-  agents while it works, see [docs/spawn](docs/spawn/README.md).
+  agents while it works, see [docs/spawn](docs/spawn/README.md); to let
+  those children exchange messages, see [docs/peers](docs/peers/README.md).
 - **Writing a tool:** read
   [What makes a component a tool](#what-makes-a-component-a-tool), then export
   a typed interface of your own. Export `tools` only to bridge tools defined
@@ -52,7 +54,8 @@ allow.
 - **Implementing a host:** the `.wit` files are the contract. Read
   [Running an agent](#running-an-agent), [Session status](#session-status) and
   [Versioning](#versioning), and for the unstable discovery, loading and spawn
-  interfaces, [the conformance requirements](docs/spawn/CONFORMANCE.md).
+  interfaces, [the conformance requirements](docs/spawn/CONFORMANCE.md), with
+  [those for `peers`](docs/peers/CONFORMANCE.md).
 
 ## Running an agent
 
@@ -175,6 +178,11 @@ A child's reach never exceeds its ancestors'.
 See [docs/spawn](docs/spawn/README.md), its [rationale](docs/spawn/RATIONALE.md)
 and [conformance](docs/spawn/CONFORMANCE.md) requirements.
 
+`peers` (unstable behind `agent-peers`) gives a session a mailbox,
+so a parent and the children it chose can exchange plain-text messages while they run.
+The implementer routes every message and stamps its sender, and no message carries authority.
+See [docs/peers](docs/peers/README.md) and its [conformance](docs/peers/CONFORMANCE.md) requirements.
+
 ## Session status
 
 `session-status` (unstable behind the `agent-session-status` feature,
@@ -266,15 +274,16 @@ hosts and agents adopt it.
   the host serves, are additive.
 - Published artifacts never change. Interfaces that may still move are behind
   `@unstable` features (`agent-run`, `agent-session-status`,
-  `agent-tool-loading` and `agent-spawn` today). An unstable item can change
+  `agent-tool-loading`, `agent-spawn` and `agent-peers` today). An unstable item can change
   shape in any patch release, and no compatibility holds across patches for
   it, so a consumer of an unstable feature pins the exact version.
 - `agent-run` and `agent-tool-loading` can each be enabled on their own.
   `agent-session-status` requires `agent-run`. Enable all three when using
-  `agent-spawn`. CI checks each of these combinations. A stable item
+  `agent-spawn`, and `agent-spawn` too when using `agent-peers`. CI checks
+  each of these combinations. A stable item
   cannot use an unstable one, so features stabilize in that order:
   `agent-run`, then `agent-session-status` and `agent-tool-loading`, then
-  `agent-spawn`.
+  `agent-spawn`, then `agent-peers`.
 - Versions never contain "draft".
 
 ### Catch-all cases

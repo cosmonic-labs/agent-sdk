@@ -535,6 +535,7 @@ It needs runtime support. Until then, revocation stops the instance (3.26).
 ### 6.3 Goals and swarms
 
 A host-checked "run until done" loop needs a session-level wait and ownership rules.
-Peer messaging needs membership as a power a `structured-only` child cannot hold.
+Peer messaging is now `peers` ([docs/peers](../peers/README.md)):
+membership is a power, `agent-power.peers`, that a `structured-only` child cannot hold.
 A guard against re-sending a child that keeps failing,
 and input schemas for catalog agents, are notes for then.

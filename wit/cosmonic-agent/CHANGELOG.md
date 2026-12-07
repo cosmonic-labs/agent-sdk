@@ -1,0 +1,29 @@
+# Changelog
+
+What each release of `cosmonic:agent` changed, newest first, starting at 0.4.6.
+For 0.4.0 to 0.4.5, see [docs/migrating-to-0.4.md](docs/migrating-to-0.4.md) and the git history of this directory.
+Unstable items can change in any patch release ([Versioning](README.md#versioning)).
+
+## 0.4.6
+
+A patch release. No stable type changes.
+
+### Added
+
+- `peers` (unstable, behind the new `agent-peers` feature, which needs `agent-spawn`):
+  a mailbox for each session that holds the power, served by the implementer.
+  `list-peers`, `send`, `forward`, and `receive` exchange plain-text messages between a parent,
+  its children, and those children's siblings.
+  The implementer stamps the sender, forwards by reference to a received message so the original sender cannot be forged,
+  bounds each mailbox, never lets `send` wait, and redelivers until the reader's cursor passes a message.
+  No message carries authority.
+  See [docs/peers](docs/peers/README.md) and [its conformance requirements](docs/peers/CONFORMANCE.md).
+- Four reserved model-facing tool names a host offers as adapters over `peers`:
+  `list_peers`, `send_to_peer`, `forward_to_peer`, and `receive_from_peers`.
+
+### Changed
+
+- `spawn.agent-power` (unstable, `agent-spawn`) gains the case `peers`, before `other`.
+  This is a breaking change for components compiled against the unstable `agent-spawn` types in 0.4.5.
+  A request that names `peers` with a `structured-only` output is `invalid`,
+  and an implementer that does not serve `peers` answers `invalid` to the power.
