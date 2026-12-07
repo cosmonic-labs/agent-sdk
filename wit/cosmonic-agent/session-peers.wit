@@ -90,11 +90,15 @@ interface peers {
     }
 
     /// Why `send` or `forward` delivered nothing. Detail strings in this
-    /// and the other error here are diagnostic: the implementer's own
+    /// and the other errors here are diagnostic: the implementer's own
     /// words, safe to show the caller, never to be parsed.
     @unstable(feature = agent-swarm)
     variant send-error {
-        /// The caller holds no mailbox. Permanent.
+        /// The caller holds no mailbox now: it lacks the power, has not
+        /// been admitted, takes no runs, or has ended. Calling again
+        /// changes nothing. It lifts only if what caused it does: a
+        /// spent budget that is raised, for example. An ended session
+        /// and one without the power never hold one.
         disabled,
         /// Policy refused this message.
         denied(option<string>),
@@ -111,7 +115,7 @@ interface peers {
         /// Nothing was queued. Retry after the recipient has read.
         inbox-full,
         /// The caller has sent as many messages as its session may, a
-        /// limit this carries. Permanent for the session.
+        /// limit this carries. It does not lift while the session lives.
         over-limit(u32),
         /// The caller's subtree, or the recipient's, is being stopped.
         stopping,
@@ -125,15 +129,28 @@ interface peers {
         other(option<string>),
     }
 
-    /// Why `receive` or `list-peers` returned nothing.
+    /// Why `list-peers` answered nothing.
+    @unstable(feature = agent-swarm)
+    variant list-peers-error {
+        /// The caller holds no mailbox now, as for `send-error.disabled`.
+        disabled,
+        /// The caller's subtree is being stopped.
+        stopping,
+        /// Could not be served now. Retry may succeed.
+        unavailable(option<string>),
+        /// A failure not captured above.
+        other(option<string>),
+    }
+
+    /// Why `receive` returned nothing.
     @unstable(feature = agent-swarm)
     variant receive-error {
-        /// The caller holds no mailbox. Permanent.
+        /// The caller holds no mailbox now, as for `send-error.disabled`.
         disabled,
         /// The caller's subtree is being stopped. A `receive` that was
         /// waiting resolves with this.
         stopping,
-        /// `receive` only: `max` is 0.
+        /// `max` is 0.
         invalid(option<string>),
         /// Could not be served now. Retry may succeed.
         unavailable(option<string>),
@@ -146,7 +163,7 @@ interface peers {
     /// has started and has not ended. Siblings and children are listed
     /// oldest first. May be empty.
     @unstable(feature = agent-swarm)
-    list-peers: async func() -> result<list<peer>, receive-error>;
+    list-peers: async func() -> result<list<peer>, list-peers-error>;
 
     /// Put `body` in `to`'s mailbox, stamped with the caller as its sender.
     /// Resolves once the message is queued or refused; it never waits for
