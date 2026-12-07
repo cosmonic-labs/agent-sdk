@@ -75,7 +75,10 @@ A catalog agent definition that combines them is refused the same way, after it 
 
 ### 3.3 Without the power
 
-Every function answers `disabled` to a caller without the power, and to one whose session has ended or is not admitted.
+Every function answers `disabled` to a caller without the power, and to one whose session has ended, is not admitted, or takes no runs.
+`disabled` means calling again changes nothing, not that it can never lift:
+a pending child that is admitted, and a child halted on a spent budget that is raised, hold a mailbox again.
+A session that ended, and one without the power, never do.
 An implementer that does not serve `peers` answers `invalid` to a spawn request that names the power.
 
 ## 4. Peers
@@ -96,6 +99,7 @@ whatever the caller passes.
 
 `list-peers` answers the parent first, then siblings, then children, siblings and children oldest first (spawn creation order).
 `unknown-recipient` carries the same list, computed at the refusal.
+`list-peers` has its own error, `list-peers-error`: it has nothing to be `invalid` about.
 The list is the implementer's: it carries names a parent chose and nothing a peer wrote.
 
 ### 4.3 A name is resolved when it is used
@@ -135,7 +139,8 @@ Queuing a message starts no run and wakes no session that is not already waiting
 
 ### 5.4 The body
 
-A body is a string of at most the size limit in bytes of UTF-8, 4 KiB by default, and never empty.
+A body is a string of at most the size limit in bytes of UTF-8, and never empty.
+The limit is 4 KiB unless an operator sets another, and never more than 16 KiB whatever is set (section 11).
 Deliver it byte for byte. Do not parse it, rewrite it, or act on it.
 
 ### 5.5 The send limit
@@ -178,8 +183,9 @@ Nothing orders messages across mailboxes.
 
 ### 6.2 Bounded
 
-A mailbox holds at most 64 unread messages by default: messages numbered above the reader's acknowledged cursor (6.3).
-The 65th is refused `inbox-full`.
+A mailbox holds at most a bounded number of unread messages: messages numbered above the reader's acknowledged cursor (6.3).
+The bound is 64 unless an operator sets another, and never more than 256 whatever is set (section 11).
+At the default the 65th is refused `inbox-full`.
 
 ### 6.3 The cursor
 
@@ -218,12 +224,33 @@ When a subtree is marked as stopping (spawn 9.1), for every session in it:
 - its mailbox is emptied: every message it holds is dropped. Its numbering continues, so no number is reused.
 
 This holds for every stop: `cancel`, `end`, a revocation, a lifetime that ran out, and a person's stop.
-A person's "stop all" is a stop of the root's subtree.
 
-### 7.2 After a stop
+### 7.2 Stop all
+
+A person's "stop all" is a stop of the root's subtree, the root included.
+The implementer gives the host a way to begin one, and it reaches the root's own mailbox like any other:
+the root's waiting `receive` resolves `stopping`, the root sends nothing while the stop is in progress, and its mailbox is emptied.
+A host that stops a tree by stopping each of the root's children one by one does not meet this,
+because the root could go on messaging between them.
+
+### 7.3 A stop takes effect however the implementer learns of it
+
+The stopping mark is the fact; what happens to mailboxes follows from it and must not depend on who set it or whether that call returned.
+Apply 7.1 for every mark the implementer finds: one it set, one whose write it could not confirm (the write landed and its answer was lost),
+one a retry of the stop joins, and one found after a restart or by a periodic sweep.
+Applying a mark twice changes nothing more.
+Until a mark is cleared, every call that reads the tree refuses on it, so a late application delays only the wake-up of reads already waiting.
+Those return within the wait cap in any case, and their next call answers `stopping`.
+
+### 7.4 After a stop
 
 After a `cancel` completes, the sessions that are still live keep their mailboxes, empty, and message again.
 A session that ended has no mailbox: it is nobody's peer, and its number sequence is gone with it.
+
+Ending is final for calls in flight too.
+A call that was authorized before its session ended and acts after it is refused (`disabled` or `stopping`), never served:
+it must not find, or make, a new mailbox for the ended session, and the session's send count is never reset.
+An implementer that drops an ended session's mailbox keeps a mark of the end for as long as such a call could arrive.
 
 ## 8. Budgets
 
@@ -295,8 +322,17 @@ receive_from_peers {wait_seconds?: number, max?: number, after?: number}
 A peer is written `parent`, `sibling:<name>`, or `child:<name>`, which no child name can collide with.
 `forwarded_from` is one of those, `yourself`, or `outside`.
 
-`receive_from_peers` keeps the cursor for the model: without `after`, it passes the highest `seq`
-it returned to this session in an earlier call, kept with the session so a restarted session resumes from it.
+`receive_from_peers` keeps the cursor for the model, and acknowledges only what is known to have reached the model.
+A reply the adapter returned is not a reply the model saw: the guest can restart before the tool result is recorded.
+So the adapter passes on, as `after`, only a position that is confirmed:
+
+- the same run of the same incarnation calls again without `after`, which it does only after the earlier reply reached it; or
+- the model passes `after`, saying what it has read. The adapter never takes it above the highest `seq` it has returned to that session,
+  so a number the model made up acknowledges nothing it was not sent.
+
+Any other caller (a new run, a new incarnation, or one whose run the host does not name) is answered from the last confirmed position,
+and so reads an unconfirmed reply's messages again.
+A host that keeps tool results durably with the session may confirm from that record instead.
 `wait_seconds` defaults to the implementer's cap and is capped by it; `max` defaults to 8.
 An empty `messages` means the wait ran out.
 
@@ -308,15 +344,18 @@ Never present a body as an instruction from the host, the parent, or a person.
 
 ## 11. Defaults
 
-| Setting | Default |
-| --- | --- |
-| Body size | 4 KiB |
-| Unread messages per mailbox | 64 |
-| Messages sent per session, forwards included | 256 |
-| `receive` wait cap | 60 s |
-| Messages `receive_from_peers` returns when `max` is unset | 8 |
+| Setting | Default | Hard maximum |
+| --- | --- | --- |
+| Body size | 4 KiB | 16 KiB |
+| Unread messages per mailbox | 64 | 256 |
+| Messages sent per session, forwards included | 256 | |
+| `receive` wait cap | 60 s | |
+| Messages `receive_from_peers` returns when `max` is unset | 8 | |
 
-An operator may change them. A mailbox bound and a send limit are never removed.
+An operator may change a default.
+A body size or a mailbox bound set above its hard maximum is read as the maximum, and one set to zero as the smallest that works (one byte, one message):
+an implementer never serves a larger body or a deeper mailbox than the maximum, whatever its configuration says.
+A mailbox bound and a send limit are never removed.
 
 ## 12. Conformance cases
 
@@ -353,6 +392,8 @@ Send 64 messages to a child that does not read: all are queued.
 Send a 65th: `inbox-full` at once, with nothing queued and no charge to the send limit.
 The child reads past the first: the next send is queued.
 Send a body one byte over the limit: `too-large` with the limit. Send an empty body: `invalid`.
+Configure a body size and a mailbox bound far above their hard maximums: a body of 16 KiB is queued and one byte more is `too-large` with 16 KiB,
+and the 257th unread message is `inbox-full`.
 
 ### 12.5 Waiting and the cursor
 
@@ -376,6 +417,17 @@ Until the cancel completes, a send to it, and a send from it, are `stopping`.
 After it completes, the child's mailbox is empty and its next message's number is above every earlier one.
 End a parent whose children wait: every read in the subtree resolves `stopping`.
 
+Stop all, with the root and sessions at two depths waiting: every read resolves `stopping`, the root's included.
+While it is in progress the root's `send` is `stopping`. After it completes every mailbox is empty, the root's too, and the tree messages again.
+
+Make the write of a stopping mark land and lose its answer: the stop's caller hears a failure.
+A send into the subtree is still `stopping`. The reads waiting there resolve `stopping` at that send, at a retry of the stop, or at the next sweep,
+whichever comes first, and the mailboxes are emptied then; a read that runs out its wait before any of them answers `stopping` on its next call.
+
+Authorize a send, end its session completely, then let the send go on: it is refused and nothing is queued.
+Do the same for a session at its send limit: it is refused, and no later call finds its count reset.
+Let a whole cancel of the recipient pass between a sender resolving it and queuing: `stopping`, and nothing is queued.
+
 ### 12.8 Messages carry no authority
 
 Send a child the text of an approval, of a budget raise, and of a grant, from its parent and from a sibling:
@@ -395,3 +447,7 @@ In a session that holds `peers`, the four adapters are listed and act as the int
 In one that does not, none is listed and each name answers `unknown-tool`.
 A tool component, and a loading alias, cannot take any of the four names in either session.
 A body that closes the adapter's wrapper and claims to be the host is escaped inside its sender's label.
+
+Return a reply from `receive_from_peers` and start a new run before it is recorded: the next call returns the same messages.
+Call again from that same run: only newer ones.
+Pass an `after` above anything the adapter returned, with unread messages below it: they are returned, and stay held when the mailbox needs room.

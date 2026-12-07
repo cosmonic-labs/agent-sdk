@@ -36,7 +36,7 @@ and [the spawn pages](../spawn/README.md) cover the session tree this builds on.
 | What if the reader restarts? | It passes the last number it recorded, and gets every later message again. |
 | What if a mailbox is full? | `send` fails at once with `inbox-full`. It never waits. |
 | What can a message do? | Nothing but be read. It cannot approve, grant, or raise a budget. |
-| What does stopping do? | Reads waiting in the stopped subtree end `stopping`, sends from or into it are refused, and its mailboxes are emptied. |
+| What does stopping do? | Reads waiting in the stopped subtree end `stopping`, sends from or into it are refused, and its mailboxes are emptied. A person's "stop all" does this to the whole tree, the root included. |
 
 ## Peers are named relative to the caller
 
@@ -99,12 +99,14 @@ for example when a parent forwards what its own parent wrote.
 
 ## Limits
 
-| Limit | Default | What the caller sees |
-| --- | --- | --- |
-| Body size | 4 KiB | `too-large` with the limit |
-| Unread messages per mailbox | 64 | `inbox-full` to the sender |
-| Messages a session may send over its life, forwards included | 256 | `over-limit` with the limit |
-| `receive` wait | 60 seconds | the call returns an empty list |
+| Limit | Default | Hard maximum | What the caller sees |
+| --- | --- | --- | --- |
+| Body size | 4 KiB | 16 KiB | `too-large` with the limit |
+| Unread messages per mailbox | 64 | 256 | `inbox-full` to the sender |
+| Messages a session may send over its life, forwards included | 256 | | `over-limit` with the limit |
+| `receive` wait | 60 seconds | | the call returns an empty list |
+
+An operator can change a default, but never past a hard maximum.
 
 Reading a message costs the reader prompt tokens like any other text in its context,
 and those count against its own token budget and every ancestor's, as all its model calls do.

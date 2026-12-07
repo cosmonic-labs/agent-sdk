@@ -15,7 +15,8 @@ A patch release. No stable type changes.
   `list-peers`, `send`, `forward`, and `receive` exchange plain-text messages between a parent,
   its children, and those children's siblings.
   The implementer stamps the sender, forwards by reference to a received message so the original sender cannot be forged,
-  bounds each mailbox, never lets `send` wait, and redelivers until the reader's cursor passes a message.
+  bounds each mailbox (64 unread by default, never more than 256) and each body (4 KiB by default, never more than 16 KiB),
+  never lets `send` wait, and redelivers until the reader's cursor passes a message.
   No message carries authority.
   See [docs/peers](docs/peers/README.md) and [its conformance requirements](docs/peers/CONFORMANCE.md).
 - Four reserved model-facing tool names a host offers as adapters over `peers`:
