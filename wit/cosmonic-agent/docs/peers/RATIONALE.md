@@ -22,9 +22,7 @@ the sender already knows whom it is asking.
 
 "The caller may exchange messages with its peers" is one grant, so it is one interface and one `agent-power` case,
 as each other power is (spawn 2.2).
-Sending and receiving are not split, although producing and consuming often are elsewhere.
-Every use we designed for is a question and its answer, `forward` needs both halves at once,
-and a session that only sends or only receives is better served by `spawn`'s runs and outcomes.
+Sending and receiving are not split into two interfaces. That is a deliberate exception to the usual rule; section 2.6 gives the reasons.
 
 ### 1.3 The power is an `agent-power` case
 
@@ -86,7 +84,8 @@ A convention in the body ("via parent") would be the sender's claim, and a recip
 
 ### 1.10 Each function has its error, typed
 
-Two error variants cover the two kinds of call, each ending in `other(option<string>)` (spawn 3.7, 3.24).
+`send` and `forward` share an error, and `receive` and `list-peers` each have their own, each ending in `other(option<string>)` (spawn 3.7, 3.24).
+`disabled` says the caller holds no mailbox now, not that it never will: a spent budget can be raised.
 `unknown-recipient` carries the peers that can be messaged, so a model that named the wrong one can correct itself in one step.
 `too-large` and `over-limit` carry their limits for the same reason.
 
@@ -124,6 +123,25 @@ The implementer checks the number against the caller's own mailbox, which gives 
 `wait` is a `wasi:clocks` `duration`, as the guidance asks.
 The file is named `session-peers.wit` and not `peers.wit` because the current tooling gates a type used from another package
 by the first reference to it in file-name order, so a file behind a later feature has to sort after the files of the features it needs.
+
+### 2.6 One interface for sending and receiving
+
+The guidance says to split an interface by independently grantable power, and names consumer and producer as a pair to split.
+`wasi:messaging` and most queue interfaces do. `peers` keeps `send`, `forward`, and `receive` together, on purpose, for four reasons.
+
+- **There is one grant.** A parent gives a child `agent-power.peers` or it does not; nothing in `spawn` can give half of it.
+  Two interfaces under one power would let a world claim a narrower grant than anyone can make, and a split is honest only with two powers.
+- **Two powers would not be independent.** `forward` reads the caller's mailbox and writes to another, so it needs both.
+  `list-peers` belongs to both. The sending side would carry three of the four functions and the receiving side would still need the fourth.
+- **A conversation needs both directions.** The reason for this interface over `spawn`'s runs and outcomes is that two sessions ask and answer during one run.
+  A session that only reports is served by its run's outcome, and one that only takes direction by its runs' messages; both exist without a mailbox.
+- **The split would not buy the isolation it suggests.** The risk a parent weighs is hostile text travelling from a child that read it to a child with more reach.
+  Receive-only on the reader would not stop that, and send-only on the reader is exactly the dangerous direction.
+  What limits it is who is a peer of whom, which the tree decides, not the direction of a grant.
+
+The cost is that a component which only sends still imports `receive`, and a reviewer reading its world cannot tell that it never reads.
+If one-way roles appear in practice, the split is `peers` for sending and a second interface for receiving, each with its own power,
+and `forward` moves to whichever a session needs both to hold.
 
 ## 3. Considered and not adopted
 
