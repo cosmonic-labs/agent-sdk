@@ -276,7 +276,7 @@ interface spawn-types {
     /// stream opens with the run's current state and ends when the run ends.
     /// Every `send`, retry or `watch-run` gets its own subscription. Dropping
     /// either half only stops listening; the run goes on, and
-    /// `child-session.wait` collects it later.
+    /// `subagent.wait` collects it later.
     @unstable(feature = agent-spawn)
     record session-run {
         /// Contentless progress until the run ends.

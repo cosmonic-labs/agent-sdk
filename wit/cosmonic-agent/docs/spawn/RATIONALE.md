@@ -145,9 +145,9 @@ Spawning a name that exists returns that child (or `name-taken` if the request d
 and run ids do the same for `send`.
 A run id is the `run-id` the child's run is driven under,
 so the child's own status and the parent's records use one term for one thing.
-A `child-session` resource is a reference for acting on it:
+A `subagent` resource is a reference for acting on it:
 dropping it releases the reference only, `end` consumes it,
-and `get-child` finds the child again from any later run or machine.
+and `get-subagent` finds the child again from any later run or machine.
 Records (`session-info`) serve listing, so reads are batched rather than one call per field.
 
 A name the caller chose plus a handle leaves nothing to forge,
@@ -168,7 +168,7 @@ A catalog entry is named by `catalog-name`, a type alias, so the bindings say wh
 ### 3.7 Each function has its own error
 
 Errors are per function or per interface
-(`spawn-error`, `send-error`, `wait-error`, `lookup-error`, `child-error`, `tool-load-error`, `tool-set-aside-error`, `tool-working-set-read-error`, `discovery-error`, `session-tree-error`),
+(`spawn-error`, `send-error`, `wait-error`, `lookup-error`, `subagent-error`, `tool-load-error`, `tool-set-aside-error`, `tool-working-set-read-error`, `discovery-error`, `session-tree-error`),
 so each names only what can be returned,
 and each interface owns its errors: changing one never changes another interface's types.
 Each error is split by what the caller can do about it,

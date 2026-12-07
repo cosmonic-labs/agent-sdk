@@ -8,9 +8,9 @@ package cosmonic:agent@0.4.6;
 /// `runnable-agent`, in its own workload, with its own conversation),
 /// inheriting nothing. It may run on another machine and outlive the
 /// caller's run: the caller names it, and the name, scoped to the caller's
-/// own component and session, is its durable address. A `child-session`
+/// own component and session, is its durable address. A `subagent`
 /// handle is a reference for acting on it; dropping the handle releases the
-/// reference and the child lives on, and `get-child` finds it again from any
+/// reference and the child lives on, and `get-subagent` finds it again from any
 /// later run.
 ///
 /// Names are idempotency keys and are never reused: a child's name within
@@ -292,7 +292,7 @@ interface spawn {
         other(option<string>),
     }
 
-    /// Why `get-child` found nothing.
+    /// Why `get-subagent` found nothing.
     @unstable(feature = agent-spawn)
     variant lookup-error {
         /// Spawning is not enabled for this caller. Permanent.
@@ -307,7 +307,7 @@ interface spawn {
 
     /// Why a read of, or an act on, a child failed.
     @unstable(feature = agent-spawn)
-    variant child-error {
+    variant subagent-error {
         /// Spawning is no longer enabled for this caller. Permanent.
         disabled,
         /// Could not be served now. Retry may succeed.
@@ -332,14 +332,14 @@ interface spawn {
     /// passed to another component, every method that can fail answers
     /// `not-owner`.
     @unstable(feature = agent-spawn)
-    resource child-session {
+    resource subagent {
         /// The name the handle was obtained for. Authorizes nothing.
         @unstable(feature = agent-spawn)
         get-name: async func() -> string;
 
         /// How it stands now.
         @unstable(feature = agent-spawn)
-        get-info: async func() -> result<session-info, child-error>;
+        get-info: async func() -> result<session-info, subagent-error>;
 
         /// Start a run with id `run-id`, or return that run if it exists with
         /// this message. Resolves when accepted, with a new subscription to
@@ -365,15 +365,15 @@ interface spawn {
         /// reached. Resolves when all have stopped; nothing to cancel is ok.
         /// A pending child stays pending.
         @unstable(feature = agent-spawn)
-        cancel: async func() -> result<_, child-error>;
+        cancel: async func() -> result<_, subagent-error>;
 
         /// End the child and every session below it, after cancelling as
-        /// `cancel` does. Consumes the handle, even when it fails; `get-child`
+        /// `cancel` does. Consumes the handle, even when it fails; `get-subagent`
         /// gets a new one. Once begun, ending completes even if this call
-        /// fails; ending again (through `get-child`) is harmless and reports
+        /// fails; ending again (through `get-subagent`) is harmless and reports
         /// when it is done.
         @unstable(feature = agent-spawn)
-        end: static async func(this: child-session) -> result<_, child-error>;
+        end: static async func(this: subagent) -> result<_, subagent-error>;
     }
 
     /// Create the caller's child named `name` and its first run, together or
@@ -386,9 +386,9 @@ interface spawn {
         name: string,
         request: spawn-request,
         first: option<first-run>,
-    ) -> result<child-session, spawn-error>;
+    ) -> result<subagent, spawn-error>;
 
     /// The caller's child named `name`, ended or not.
     @unstable(feature = agent-spawn)
-    get-child: async func(name: string) -> result<child-session, lookup-error>;
+    get-subagent: async func(name: string) -> result<subagent, lookup-error>;
 }

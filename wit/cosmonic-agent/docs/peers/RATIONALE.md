@@ -142,7 +142,7 @@ If that proves too broad, a label that narrows a child's siblings can be added b
 
 ### 3.3 A retry key on `send`
 
-`spawn` and `child-session.send` are idempotent on a name, because they cross machines and start work.
+`spawn` and `subagent.send` are idempotent on a name, because they cross machines and start work.
 On one machine a lost answer to `send` is rare and a duplicate message is cheap, so this version has none.
 Delivery across machines will need one.
 
