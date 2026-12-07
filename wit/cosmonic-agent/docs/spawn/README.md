@@ -141,6 +141,7 @@ Each power is its own import, so a component's world says exactly what it may do
 | `tool-loading` | load tool components into itself and set them aside |
 | `session-tree` | read the session tree it belongs to: where it sits, its remaining budget, and the sessions below it (every spawned child may) |
 | `spawn` | start child agent sessions and drive them |
+| `peers` | exchange plain-text messages with its parent, its siblings, and its own children that hold the power too ([docs/peers](../peers/README.md)) |
 
 Reading the session tree and acting on it are separate powers:
 `session-tree` only reads, and `spawn` is the only power that acts.
@@ -163,11 +164,11 @@ An agent builds on `runnable-agent` and adds the powers it needs:
 package acme:coder@1.0.0;
 
 world coder {
-    include cosmonic:agent/runnable-agent@0.4.5;
+    include cosmonic:agent/runnable-agent@0.4.6;
 
-    import cosmonic:agent/tool-loading@0.4.5;
-    import cosmonic:agent/session-tree@0.4.5;
-    import cosmonic:agent/spawn@0.4.5;
+    import cosmonic:agent/tool-loading@0.4.6;
+    import cosmonic:agent/session-tree@0.4.6;
+    import cosmonic:agent/spawn@0.4.6;
 }
 ```
 
@@ -380,7 +381,7 @@ What happens:
 
 ## Using the unstable features
 
-**Status: unstable.** These interfaces are part of `cosmonic:agent` 0.4.5 and may change in any patch release
+**Status: unstable.** These interfaces are part of `cosmonic:agent` 0.4.6 and may change in any patch release
 before they are marked `@since`, so pin the exact version.
 
 - Tool discovery and loading are behind the `agent-tool-loading` feature.

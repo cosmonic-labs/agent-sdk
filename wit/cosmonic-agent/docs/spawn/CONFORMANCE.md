@@ -685,6 +685,10 @@ Every spawned child may import `session-tree`, whatever powers it was given.
 It reads only the child's own place and the sessions below it (11.1),
 so a child without `spawn` lists no sessions.
 
+The `peers` power gives a child a mailbox ([peers conformance](../peers/CONFORMANCE.md)).
+It is refused (`invalid`) together with a `structured-only` output,
+and an implementer that does not serve `peers` refuses it the same way.
+
 ### 7.11 Authority by provenance, and revocation
 
 For each of a child's grants, entries and powers, record what it rested on:

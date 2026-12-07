@@ -1,0 +1,168 @@
+# Peers: rationale
+
+Why `peers` is shaped the way it is.
+[README.md](README.md) explains the model and [CONFORMANCE.md](CONFORMANCE.md) says what must hold.
+Section numbers cited as "spawn" refer to [the spawn rationale](../spawn/RATIONALE.md).
+
+## 1. Shape
+
+### 1.1 A mailbox the implementer routes
+
+Children that depend on each other's findings need to exchange messages more than once while they run.
+A parent can relay between runs with `send` and `wait`, and that remains the right tool for a pipeline.
+It costs a run per exchange and replays what came before into every new run, which grows with every hop.
+A mailbox lets a long-lived child ask a question and wait for the answer inside one run.
+
+The implementer routes every message, because routing is where identity and limits are enforced.
+A shared board that every session reads and writes would need its own access rules and offers nothing a mailbox does not,
+and a model deciding where each message goes adds a model call to every delivery without a decision to make:
+the sender already knows whom it is asking.
+
+### 1.2 One interface, one power
+
+"The caller may exchange messages with its peers" is one grant, so it is one interface and one `agent-power` case,
+as each other power is (spawn 2.2).
+Sending and receiving are not split, although producing and consuming often are elsewhere.
+Every use we designed for is a question and its answer, `forward` needs both halves at once,
+and a session that only sends or only receives is better served by `spawn`'s runs and outcomes.
+
+### 1.3 The power is an `agent-power` case
+
+A child may import a `cosmonic:agent` interface only through `spawn-request.powers` (spawn conformance 3.12),
+and each power names one interface.
+`peers` follows that rule exactly, so it inherits what the rule already gives:
+a parent passes on only what it holds, an operator who withholds the power from a root withholds it from the tree,
+an import the request does not cover is `invalid`, and a narrowing above revokes below.
+
+`agent-power.other("peers")` was not used. `other` is for a power the package version does not name;
+this version names it, and a typed case is checked by the compiler instead of by a string comparison.
+A separate `spawn-request` field was not used either: it would be a second way to hand a child a `cosmonic:agent` interface,
+outside the rules above, and it carries nothing the power does not until groups need a label (3.2).
+
+### 1.4 Peers are relative, not addressed by id
+
+A `peer` is `parent`, `sibling(name)`, or `child(name)`.
+A caller cannot name a session that is not its peer, because no value of the type does;
+there is no id to guess, replay, or leak.
+It is the same reasoning that prefers a labeled import to a key parameter:
+the reference means something only in the place it was given.
+The set is dynamic, since children are spawned at run time, so it is a parameter and not a set of labeled imports.
+
+### 1.5 The mailbox is not named
+
+Like `session` and `run`, the interface names no session and no mailbox.
+The implementer binds the caller's own, so a caller cannot read another session's messages by passing its address.
+
+### 1.6 Plain text
+
+A body is a string. A structured envelope that a model must encode correctly on every message is a steady source of
+malformed messages, and the fields a recipient can rely on (who sent it, who first wrote it, its order)
+are the implementer's to stamp, not the sender's to fill in.
+A harness that wants structure puts it in the text and validates it as untrusted input.
+
+### 1.7 A blocking read with a cursor
+
+`receive` waits, with a `wait` the caller must pass and the implementer caps.
+Without a blocking read, a session that expects an answer spends model calls on turns that do nothing but wait.
+With an unbounded one, two sessions waiting on each other hang until a budget stops them.
+A capped wait returns control to the harness, which can count empty waits and give up.
+
+The cursor makes reads repeatable. An agent instance can be replaced mid-run,
+and a message handed to the instance that disappeared would otherwise be lost.
+Acknowledging through `after` on the next call adds no function and no second round trip.
+
+### 1.8 `send` never waits
+
+A send to a full mailbox fails with `inbox-full`.
+If it waited, two sessions sending to each other's full mailboxes would deadlock,
+and a slow reader would hold its senders' runs open.
+The sender's harness decides whether to retry, do other work, or stop.
+
+### 1.9 Forward by reference
+
+`forward` takes the number of a received message, not text and not a claimed origin.
+The implementer holds the body and knows who wrote it, so `forwarded` is as trustworthy as `sender`.
+A convention in the body ("via parent") would be the sender's claim, and a recipient could not tell it from a forgery.
+
+### 1.10 Each function has its error, typed
+
+Two error variants cover the two kinds of call, each ending in `other(option<string>)` (spawn 3.7, 3.24).
+`unknown-recipient` carries the peers that can be messaged, so a model that named the wrong one can correct itself in one step.
+`too-large` and `over-limit` carry their limits for the same reason.
+
+## 2. Where this departs from the WIT design guidance
+
+### 2.1 Identity is ambient
+
+As for spawn (spawn 4.1), the caller's identity is the calling workload, component, and session,
+not an argument. A sender that named itself could name anyone.
+A test double can still export `peers`, and the text speaks of the implementer and the caller.
+
+### 2.2 Receiving is an import, not an exported handler
+
+The guidance prefers that what starts a component's work be an export.
+An agent's work is started by `run`, and stays so: a message starts no run.
+A read during a run has to reach the loop that is running, in the instance that is running it,
+and an exported handler would be a second entry point into a session that takes one run at a time.
+Adding a function to an interface a guest exports is also breaking; adding one to an interface the implementer serves is not.
+
+### 2.3 A call, not a stream
+
+A `stream<message>` would be the usual way to deliver many items.
+A bounded call was chosen because the wait must be a bracketed interval the host can report as a hold,
+because the cursor has to be acknowledged at a call boundary,
+and because the model-facing tool is one call with one result.
+
+### 2.4 A number, not a resource
+
+A received message could be a resource that `forward` consumes, which the type system would make unforgeable.
+A number was chosen because it has to survive the instance that read it and be written into a journal and a tool call.
+The implementer checks the number against the caller's own mailbox, which gives the same guarantee.
+
+### 2.5 `duration`, from a file that sorts late
+
+`wait` is a `wasi:clocks` `duration`, as the guidance asks.
+The file is named `session-peers.wit` and not `peers.wit` because the current tooling gates a type used from another package
+by the first reference to it in file-name order, so a file behind a later feature has to sort after the files of the features it needs.
+
+## 3. Considered and not adopted
+
+### 3.1 Broadcast
+
+A message to every peer multiplies cost by the group size and makes one confused session everyone's problem.
+A broadcast function can be added later without breaking anyone.
+
+### 3.2 Groups narrower than a parent's children
+
+A label on each child would let one parent keep teams apart.
+Today the tree does that: a team that should not reach another gets its own parent,
+and with it its own budget and its own stop.
+The cost is that parents holding the power can message each other.
+If that proves too broad, a label that narrows a child's siblings can be added beside the power, which stays the grant.
+
+### 3.3 A retry key on `send`
+
+`spawn` and `child-session.send` are idempotent on a name, because they cross machines and start work.
+On one machine a lost answer to `send` is rare and a duplicate message is cheap, so this version has none.
+Delivery across machines will need one.
+
+### 3.4 Topics, reply threading, and attachments
+
+Each is a field a sender would have to fill in correctly.
+None changes what the implementer can guarantee, and all can be written in the text.
+
+### 3.5 Session ids in messages
+
+The implementer knows both ends of every message by session id and records them for audit.
+A recipient needs only a name it can reply to, so it gets nothing more.
+
+### 3.6 A message that starts a run
+
+Delivery to an idle session would then spend its budget on a sibling's say-so.
+A parent that wants an idle child to act sends it a run.
+
+## 4. Still open
+
+- **Across machines.** Durable mailboxes, delivery between hosts, and a retry key.
+- **Quiescence.** Telling a parent that every child is waiting on another, so it can stop a stuck team early.
+- **A message log for people.** The audit record is specified; showing messages on a session tree is the host's to design.
