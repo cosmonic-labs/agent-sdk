@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.5;
+package cosmonic:agent@0.4.6;
 
 /// Listing and calling tools. An agent imports this interface and a tool
 /// provider serves it: usually a host's tool dispatcher, which lists and

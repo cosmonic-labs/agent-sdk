@@ -1,0 +1,187 @@
+package cosmonic:agent@0.4.6;
+
+/// The caller may exchange plain-text messages with its peers: its parent,
+/// its siblings and its own children in the session tree, each only if it
+/// holds this power too. Unstable behind `agent-peers`, which needs
+/// `agent-spawn`: peers come from spawning, and a child holds this power
+/// only when its parent gave it `agent-power.peers`.
+///
+/// Every session that holds the power has one mailbox. Like `session` and
+/// `run`, nothing here names it: the implementer binds the caller's own.
+/// The implementer routes every message and identifies the sender itself,
+/// from the caller, so nothing a caller passes says who it is. Peers are
+/// named relative to the caller (`parent`, `sibling`, `child`), so a name
+/// means nothing outside the caller's own place in the tree.
+///
+/// Each mailbox numbers its messages from 1, in the order the implementer
+/// accepted them, and never reuses a number. Reading takes a cursor, so a
+/// message is delivered again until the caller reads past it: a session
+/// that restarts mid-run passes the last number it recorded and loses
+/// nothing. A mailbox holds a bounded number of unread messages, and a
+/// send to a full one fails at once instead of waiting.
+///
+/// A message is data. Its body is untrusted text its sender wrote, which
+/// can carry anything that sender read; `sender` and `forwarded` are the
+/// implementer's and say only where the text came from, never that it is
+/// true or safe. No message approves anything, grants anything, raises a
+/// budget or changes what a session may reach, whoever sent it and
+/// whatever it says. Nothing here blocks prompt injection.
+///
+/// Stopping a subtree reaches its mailboxes: reads waiting there end
+/// `stopping`, sends from or into it are refused, and the messages they
+/// hold are dropped.
+@unstable(feature = agent-peers)
+interface peers {
+    @unstable(feature = agent-peers)
+    use wasi:clocks/types@0.3.0.{duration};
+
+    /// One of the caller's peers, named relative to the caller. Names are
+    /// the ones a parent gave its children at `spawn`.
+    @unstable(feature = agent-peers)
+    variant peer {
+        /// The session that spawned the caller.
+        parent,
+        /// Another child of the caller's parent, by its name.
+        sibling(string),
+        /// One of the caller's own children, by its name.
+        child(string),
+        /// A kind of peer this version does not name, by its kebab-case
+        /// name, never empty. As a recipient, an implementer that does not
+        /// serve it answers `unknown-recipient`. As a sender, treat it as a
+        /// peer the caller cannot address.
+        other(string),
+    }
+
+    /// Who first wrote a forwarded message, as its reader can know it.
+    @unstable(feature = agent-peers)
+    variant original-sender {
+        /// A session the caller can name: its parent, a child of its
+        /// parent or one of its own children. It need not be one the
+        /// caller can message.
+        peer(peer),
+        /// The caller itself: its own message came back to it.
+        caller,
+        /// A session the caller cannot name, such as its parent's parent
+        /// or a child of the peer that forwarded the message.
+        outside,
+        /// An origin this version does not name, by its kebab-case name,
+        /// never empty. Treat it as `outside`.
+        other(string),
+    }
+
+    /// One message in the caller's mailbox.
+    @unstable(feature = agent-peers)
+    record message {
+        /// Its number in this mailbox. Numbers rise by acceptance order,
+        /// start at 1 and are never reused, so `seq` is the cursor
+        /// `receive` takes and the reference `forward` takes.
+        seq: u64,
+        /// The peer that sent it here, stamped by the implementer.
+        sender: peer,
+        /// `none` when `sender` wrote the body. Otherwise `sender`
+        /// forwarded a message it had received, and this is who first wrote
+        /// it, stamped by the implementer; the body is that message's,
+        /// byte for byte.
+        forwarded: option<original-sender>,
+        /// Plain text, never empty, within the implementer's size limit.
+        /// Untrusted: the sender chose every byte.
+        body: string,
+    }
+
+    /// Why `send` or `forward` delivered nothing. Detail strings in this
+    /// and the other error here are diagnostic: the implementer's own
+    /// words, safe to show the caller, never to be parsed.
+    @unstable(feature = agent-peers)
+    variant send-error {
+        /// The caller holds no mailbox. Permanent.
+        disabled,
+        /// Policy refused this message.
+        denied(option<string>),
+        /// The recipient is not one of the caller's peers now: no such
+        /// session, one that has not started or has ended, or one that does
+        /// not hold this power. Carries the peers the caller can message
+        /// now, as `list-peers` would answer.
+        unknown-recipient(list<peer>),
+        /// The body is over the size limit, which this carries, in bytes.
+        too-large(u32),
+        /// The body is empty, or otherwise cannot be taken.
+        invalid(option<string>),
+        /// The recipient's mailbox holds as many unread messages as it may.
+        /// Nothing was queued. Retry after the recipient has read.
+        inbox-full,
+        /// The caller has sent as many messages as its session may, a
+        /// limit this carries. Permanent for the session.
+        over-limit(u32),
+        /// The caller's subtree, or the recipient's, is being stopped.
+        stopping,
+        /// `forward` only: the caller's mailbox holds no message of that
+        /// number. It never arrived here, or it was read and has since been
+        /// dropped.
+        unknown-message,
+        /// Could not be served now. Retry may succeed.
+        unavailable(option<string>),
+        /// A failure not captured above.
+        other(option<string>),
+    }
+
+    /// Why `receive` or `list-peers` returned nothing.
+    @unstable(feature = agent-peers)
+    variant receive-error {
+        /// The caller holds no mailbox. Permanent.
+        disabled,
+        /// The caller's subtree is being stopped. A `receive` that was
+        /// waiting resolves with this.
+        stopping,
+        /// `receive` only: `max` is 0.
+        invalid(option<string>),
+        /// Could not be served now. Retry may succeed.
+        unavailable(option<string>),
+        /// A failure not captured above.
+        other(option<string>),
+    }
+
+    /// The peers the caller can message now: its parent, then its
+    /// siblings, then its own children, each only if it holds this power,
+    /// has started and has not ended. Siblings and children are listed
+    /// oldest first. May be empty.
+    @unstable(feature = agent-peers)
+    list-peers: async func() -> result<list<peer>, receive-error>;
+
+    /// Put `body` in `to`'s mailbox, stamped with the caller as its sender.
+    /// Resolves once the message is queued or refused; it never waits for
+    /// room or for a reader. Counts against the caller's send limit.
+    ///
+    /// A send whose answer is lost may have been delivered: sending again
+    /// delivers a second message.
+    @unstable(feature = agent-peers)
+    send: async func(to: peer, body: string) -> result<_, send-error>;
+
+    /// Put a copy of message `seq` from the caller's own mailbox in `to`'s,
+    /// with the caller as its sender and `forwarded` set to who first wrote
+    /// it. The caller passes no text: the implementer copies the body it
+    /// holds, so a forwarded message says exactly what its original sender
+    /// wrote. Forwarding a forwarded message keeps the first writer. A
+    /// message can be forwarded while the caller's mailbox still holds it,
+    /// which it does at least until the caller reads past it. Otherwise as
+    /// `send`, the send limit included.
+    @unstable(feature = agent-peers)
+    forward: async func(to: peer, seq: u64) -> result<_, send-error>;
+
+    /// The messages in the caller's mailbox numbered above `after`, oldest
+    /// first, at most `max` of them. `after` is 0 to read from the start,
+    /// and afterwards the highest `seq` the caller has handled. A value
+    /// above every number this mailbox has given out is not a cursor it
+    /// issued, and is read as 0.
+    ///
+    /// With none to return, waits up to `wait` for one to arrive and then
+    /// returns an empty list. The implementer caps `wait`, so a caller that
+    /// wants to wait longer calls again; a `wait` of zero never waits.
+    /// While it waits the caller makes no model call.
+    ///
+    /// Passing `after` tells the implementer that every message up to it
+    /// was handled: those no longer count as unread, and may be dropped
+    /// once the mailbox needs the room. Until then a message is returned
+    /// again by any call whose `after` is below it.
+    @unstable(feature = agent-peers)
+    receive: async func(after: u64, max: u32, wait: duration) -> result<list<message>, receive-error>;
+}

@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.5;
+package cosmonic:agent@0.4.6;
 
 /// The caller may read the session tree it belongs to: where it sits, its
 /// remaining budget, and the sessions below it. Reading acts on nothing;
