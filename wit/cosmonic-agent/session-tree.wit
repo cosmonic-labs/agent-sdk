@@ -5,9 +5,9 @@ package cosmonic:agent@0.4.6;
 /// starting and driving sessions takes `spawn`. Unstable behind
 /// `agent-spawn`.
 ///
-/// Like an OS process tree, each session has one parent, and its children
+/// Like an OS process tree, each session has one parent, and its subagents
 /// and their descendants sit below it. The sessions below the caller are
-/// only the children its own component spawned and their descendants.
+/// only the subagents its own component spawned and their descendants.
 @unstable(feature = agent-spawn)
 interface session-tree {
     @unstable(feature = agent-spawn)
@@ -21,7 +21,7 @@ interface session-tree {
         /// Its parent's session id; `none` for a root.
         parent: option<session-id>,
         /// How far below its root it sits: 0 for a root, 1 for a root's
-        /// child.
+        /// subagent.
         depth: u32,
         /// The tokens, time and runs it has left under its own budget, and
         /// the tokens and time its tightest ancestor has left.
@@ -31,15 +31,15 @@ interface session-tree {
     /// Which sessions below the caller a listing covers. A record, so the
     /// call site names what it asks for.
     @unstable(feature = agent-spawn)
-    record child-query {
-        /// False lists the caller's direct children only; true lists its
+    record subagent-query {
+        /// False lists the caller's direct subagents only; true lists its
         /// whole subtree.
         descendants: bool,
     }
 
     /// A change in the caller's subtree.
     @unstable(feature = agent-spawn)
-    variant child-event {
+    variant subagent-event {
         /// A session as it stands when the watch starts. These come first.
         existing(session-info),
         /// The snapshot is complete.
@@ -74,9 +74,9 @@ interface session-tree {
     @unstable(feature = agent-spawn)
     get-lineage: async func() -> result<lineage, session-tree-error>;
 
-    /// Stream a snapshot of the caller's direct children, oldest first.
+    /// Stream a snapshot of the caller's direct subagents, oldest first.
     /// With `descendants`, include the whole subtree, each session after
-    /// its parent. Ended children stay listed for a while. An empty
+    /// its parent. Ended subagents stay listed for a while. An empty
     /// snapshot ends without emitting a record.
     ///
     /// A failure to start is the call's own error. Read or drop the stream
@@ -84,7 +84,7 @@ interface session-tree {
     /// is complete or the caller stops early. If the listing fails midway,
     /// the future reports the error and the records already sent stay valid.
     @unstable(feature = agent-spawn)
-    list-children: async func(query: child-query) -> result<tuple<stream<session-info>, future<result<_, session-tree-error>>>, session-tree-error>;
+    list-subagents: async func(query: subagent-query) -> result<tuple<stream<session-info>, future<result<_, session-tree-error>>>, session-tree-error>;
 
     /// The same listing, then each change. A slow reader may miss an
     /// intermediate change but always gets each session's latest record.
@@ -98,5 +98,5 @@ interface session-tree {
     /// when the state could not be read. After `unavailable`, watch again
     /// for a fresh snapshot.
     @unstable(feature = agent-spawn)
-    watch-children: async func(query: child-query) -> result<tuple<stream<child-event>, future<result<_, session-tree-error>>>, session-tree-error>;
+    watch-subagents: async func(query: subagent-query) -> result<tuple<stream<subagent-event>, future<result<_, session-tree-error>>>, session-tree-error>;
 }

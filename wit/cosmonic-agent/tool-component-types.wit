@@ -1,7 +1,7 @@
 package cosmonic:agent@0.4.6;
 
 /// Types for describing a component's reach and the tool components an agent
-/// may load or hand to a child. No functions: importing it grants nothing.
+/// may load or hand to a subagent. No functions: importing it grants nothing.
 /// Unstable behind `agent-tool-loading`. `spawn-types` uses
 /// `pending-approval`, and `spawn` uses `grants`, `component-ref`,
 /// `tool-component-source` and `catalog-name`, which is why `agent-spawn`
@@ -125,7 +125,7 @@ interface tool-component-types {
     }
 
     /// A request waiting on a grantor (policy, an auditor, or a person).
-    /// Also how `spawn-types` shows a pending child.
+    /// Also how `spawn-types` shows a pending subagent.
     @unstable(feature = agent-tool-loading)
     record pending-approval {
         /// Implementer-issued, to match the approval interface and audit

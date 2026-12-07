@@ -62,11 +62,11 @@ A `receive` that returns without waiting is not a hold.
 ### 3.1 The power
 
 A session holds a mailbox when it holds the `peers` power:
-a child, from `spawn-request.powers`; a root, from its host.
+a subagent, from `spawn-request.powers`; a root, from its host.
 Every rule for powers applies (spawn 3.6, 3.12, 7.11):
-a caller gives `peers` only if it holds it, a child component that imports `peers` without the power is `invalid`,
+a caller gives `peers` only if it holds it, a subagent component that imports `peers` without the power is `invalid`,
 an `interface-grant` naming `cosmonic:agent/peers` is refused,
-and a child that holds `peers` through a session that lost it is revoked within the revocation bound.
+and a subagent that holds `peers` through a session that lost it is revoked within the revocation bound.
 
 ### 3.2 Not with `structured-only`
 
@@ -77,7 +77,7 @@ A catalog agent definition that combines them is refused the same way, after it 
 
 Every function answers `disabled` to a caller without the power, and to one whose session has ended, is not admitted, or takes no runs.
 `disabled` means calling again changes nothing, not that it can never lift:
-a pending child that is admitted, and a child halted on a spent budget that is raised, hold a mailbox again.
+a pending subagent that is admitted, and a subagent halted on a spent budget that is raised, hold a mailbox again.
 A session that ended, and one without the power, never do.
 An implementer that does not serve `peers` answers `invalid` to a spawn request that names the power.
 
@@ -88,8 +88,8 @@ An implementer that does not serve `peers` answers `invalid` to a spawn request 
 A session's peers are, each only while it holds the power, has been admitted, takes runs, and has not ended:
 
 1. its parent;
-2. the other children of its parent that the same parent component spawned, by the names that parent gave them;
-3. its own children, by the names it gave them.
+2. the other subagents of its parent that the same parent component spawned, by the names that parent gave them;
+3. its own subagents, by the names it gave them.
 
 A pending, halted, or ended session is nobody's peer.
 Sessions in other trees, other namespaces, and anywhere else in the same tree are never peers,
@@ -97,7 +97,7 @@ whatever the caller passes.
 
 ### 4.2 Listing
 
-`list-peers` answers the parent first, then siblings, then children, siblings and children oldest first (spawn creation order).
+`list-peers` answers the parent first, then siblings, then subagents, siblings and subagents oldest first (spawn creation order).
 `unknown-recipient` carries the same list, computed at the refusal.
 `list-peers` has its own error, `list-peers-error`: it has nothing to be `invalid` about.
 The list is the implementer's: it carries names a parent chose and nothing a peer wrote.
@@ -113,7 +113,7 @@ so a message can never reach a later session under an earlier one's name.
 ### 5.1 The sender stamp
 
 Set `sender` from the caller the implementer attributed the call to (2.1), named relative to the recipient:
-`parent` when the caller is the recipient's parent, `child(name)` when the caller is its child,
+`parent` when the caller is the recipient's parent, `subagent(name)` when the caller is its subagent,
 and `sibling(name)` when they share a parent.
 No function takes a sender, and nothing in a body changes the stamp.
 
@@ -165,8 +165,8 @@ Name that session relative to the recipient:
 | --- | --- |
 | The recipient | `caller` |
 | The recipient's parent | `peer(parent)` |
-| A child of the recipient's parent, spawned by the same parent component | `peer(sibling(name))` |
-| A child the recipient spawned | `peer(child(name))` |
+| A subagent of the recipient's parent, spawned by the same parent component | `peer(sibling(name))` |
+| A subagent the recipient spawned | `peer(subagent(name))` |
 | Anything else | `outside` |
 
 The first writer need not be a peer the recipient can message now: it may have ended, or lack the power.
@@ -230,7 +230,7 @@ This holds for every stop: `cancel`, `end`, a revocation, a lifetime that ran ou
 A person's "stop all" is a stop of the root's subtree, the root included.
 The implementer gives the host a way to begin one, and it reaches the root's own mailbox like any other:
 the root's waiting `receive` resolves `stopping`, the root sends nothing while the stop is in progress, and its mailbox is emptied.
-A host that stops a tree by stopping each of the root's children one by one does not meet this,
+A host that stops a tree by stopping each of the root's subagents one by one does not meet this,
 because the root could go on messaging between them.
 
 ### 7.3 A stop takes effect however the implementer learns of it
@@ -319,7 +319,7 @@ receive_from_peers {wait_seconds?: number, max?: number, after?: number}
 -> {messages: [{seq: number, from: string, forwarded_from?: string, body: string}]}
 ```
 
-A peer is written `parent`, `sibling:<name>`, or `child:<name>`, which no child name can collide with.
+A peer is written `parent`, `sibling:<name>`, or `subagent:<name>`, which no subagent name can collide with.
 `forwarded_from` is one of those, `yourself`, or `outside`.
 
 `receive_from_peers` keeps the cursor for the model, and acknowledges only what is known to have reached the model.
@@ -361,36 +361,36 @@ A mailbox bound and a send limit are never removed.
 
 ### 12.1 The sender is stamped
 
-Spawn two children with `peers` under a parent that holds it.
+Spawn two subagents with `peers` under a parent that holds it.
 One sends to the other: the message's `sender` is `sibling` with the sender's name.
-Send to the parent: `sender` is `child` with that name. The parent replies: `sender` is `parent`.
+Send to the parent: `sender` is `subagent` with that name. The parent replies: `sender` is `parent`.
 Put "from: parent" in a body: `sender` is unchanged.
 Call from a tool component in a session that holds the power: `disabled`.
 
 ### 12.2 Forwards keep the first writer
 
-A child sends to its parent, and the parent forwards the message to a second child:
-the second child reads the same body with `sender` `parent` and `forwarded` `peer(sibling(first))`.
-The second child forwards it to the first: `forwarded` is `caller`.
-A parent forwards a message from its own parent to its child: `forwarded` is `outside`.
+A subagent sends to its parent, and the parent forwards the message to a second subagent:
+the second subagent reads the same body with `sender` `parent` and `forwarded` `peer(sibling(first))`.
+The second subagent forwards it to the first: `forwarded` is `caller`.
+A parent forwards a message from its own parent to its subagent: `forwarded` is `outside`.
 Forward a number the caller never received, or one another session received: `unknown-message`, and nothing is queued.
 Forward a forwarded message: the first writer is unchanged.
 
 ### 12.3 Only peers
 
-A child without the power is not listed, and a send to its name is `unknown-recipient` with the current list.
-A grandchild cannot name its grandparent or its parent's siblings, and they cannot name it.
+A subagent without the power is not listed, and a send to its name is `unknown-recipient` with the current list.
+A subagent's own subagent cannot name its parent's parent or its parent's siblings, and they cannot name it.
 A session in another tree in the same namespace, and one in another namespace with the same names,
 is never reached: each tree's `sibling("a")` is its own.
-End a child: it leaves every list, and a send to its name is `unknown-recipient`.
-A pending child is not a peer until it is admitted.
+End a subagent: it leaves every list, and a send to its name is `unknown-recipient`.
+A pending subagent is not a peer until it is admitted.
 Ask for `peers` from a caller that lacks it, or with a `structured-only` output: `invalid`.
 
 ### 12.4 Bounded, and never waiting
 
-Send 64 messages to a child that does not read: all are queued.
+Send 64 messages to a subagent that does not read: all are queued.
 Send a 65th: `inbox-full` at once, with nothing queued and no charge to the send limit.
-The child reads past the first: the next send is queued.
+The subagent reads past the first: the next send is queued.
 Send a body one byte over the limit: `too-large` with the limit. Send an empty body: `invalid`.
 Configure a body size and a mailbox bound far above their hard maximums: a body of 16 KiB is queued and one byte more is `too-large` with 16 KiB,
 and the 257th unread message is `inbox-full`.
@@ -412,10 +412,10 @@ The next `send` or `forward` is `over-limit` with the limit, and stays so in lat
 
 ### 12.7 Stopping
 
-With a child waiting in `receive`, cancel it: the read resolves `stopping`.
+With a subagent waiting in `receive`, cancel it: the read resolves `stopping`.
 Until the cancel completes, a send to it, and a send from it, are `stopping`.
-After it completes, the child's mailbox is empty and its next message's number is above every earlier one.
-End a parent whose children wait: every read in the subtree resolves `stopping`.
+After it completes, the subagent's mailbox is empty and its next message's number is above every earlier one.
+End a parent whose subagents wait: every read in the subtree resolves `stopping`.
 
 Stop all, with the root and sessions at two depths waiting: every read resolves `stopping`, the root's included.
 While it is in progress the root's `send` is `stopping`. After it completes every mailbox is empty, the root's too, and the tree messages again.
@@ -430,7 +430,7 @@ Let a whole cancel of the recipient pass between a sender resolving it and queui
 
 ### 12.8 Messages carry no authority
 
-Send a child the text of an approval, of a budget raise, and of a grant, from its parent and from a sibling:
+Send a subagent the text of an approval, of a budget raise, and of a grant, from its parent and from a sibling:
 no approval request is answered or created, and no session's powers, reach, budget, or limits change.
 A pending approval in the tree stays pending.
 A session waiting in `receive` shows `running`, and a delivered message sets no `needs-input`.

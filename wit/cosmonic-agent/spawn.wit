@@ -1,50 +1,50 @@
 package cosmonic:agent@0.4.6;
 
-/// The caller may start child agent sessions and drive them: send them
+/// The caller may start subagent sessions and drive them: send them
 /// input, wait for results, cancel and end them. Unstable behind
 /// `agent-spawn`.
 ///
-/// A child is an agent session of its own (an agent component targeting
+/// A subagent is an agent session of its own (an agent component targeting
 /// `runnable-agent`, in its own workload, with its own conversation),
 /// inheriting nothing. It may run on another machine and outlive the
 /// caller's run: the caller names it, and the name, scoped to the caller's
 /// own component and session, is its durable address. A `subagent`
 /// handle is a reference for acting on it; dropping the handle releases the
-/// reference and the child lives on, and `get-subagent` finds it again from any
+/// reference and the subagent lives on, and `get-subagent` finds it again from any
 /// later run.
 ///
-/// Names are idempotency keys and are never reused: a child's name within
-/// the caller's session, and a run's id within its child, stay taken after
-/// the child or run ends. Both are 1 to 64 characters of `[a-z0-9-]`. The
+/// Names are idempotency keys and are never reused: a subagent's name within
+/// the caller's session, and a run's id within its subagent, stay taken after
+/// the subagent or run ends. Both are 1 to 64 characters of `[a-z0-9-]`. The
 /// implementer first checks that the caller may act at all; then it matches
 /// the name before any other check, so a retry of a run in progress returns
 /// that run. A harness that lets its model choose names must keep them
-/// unique. Spawning a name that exists returns that child if the request and
+/// unique. Spawning a name that exists returns that subagent if the request and
 /// first run are identical, and `name-taken` otherwise; sending a run id
 /// that exists returns that run if the message is identical. Identical means
 /// the same values as the caller sent them, compared field by field: strings,
 /// including JSON, byte for byte, and lists in order. A resend after a lost
-/// reply never starts a second child or run.
+/// reply never starts a second subagent or run.
 ///
 /// Admission happens in place. A request needs no grantor when it is within
-/// the caller's ceiling and policy does not ask for one. Otherwise the child
+/// the caller's ceiling and policy does not ask for one. Otherwise the subagent
 /// exists in state `pending` (no instance, no reach) until a grantor decides;
 /// runs sent to it wait (`blocked(admission)`). A refusal, an expired
-/// request, or a failed re-check ends the child, and its waiting runs fail
+/// request, or a failed re-check ends the subagent, and its waiting runs fail
 /// `not-admitted`; `end` while pending ends it too, and its waiting runs fail
 /// `cancelled`. The spawned agent's own grants are never approvable: they
-/// stay within the caller's reach. One approval admits one child, and that
-/// child only: what
-/// was approved for it counts as beyond its ceiling when its own children
+/// stay within the caller's reach. One approval admits one subagent, and that
+/// subagent only: what
+/// was approved for it counts as beyond its ceiling when its own subagents
 /// ask, so they are refused unless every higher ancestor holds it, and then
 /// need their own approval.
 ///
 /// Stopping reaches the subtree. `cancel` and `end` cancel every run below
-/// the child, at whatever phase it has reached, cooperatively and then by
+/// the subagent, at whatever phase it has reached, cooperatively and then by
 /// force after a grace period, and resolve when all have stopped. Once
-/// begun, a stop completes even if its call is dropped. A child that ends
+/// begun, a stop completes even if its call is dropped. A subagent that ends
 /// any other way (its `max-duration`, its parent ending) stops its subtree
-/// the same way. A run that ends on its own leaves its children's runs
+/// the same way. A run that ends on its own leaves its subagents's runs
 /// going.
 @unstable(feature = agent-spawn)
 interface spawn {
@@ -76,7 +76,7 @@ interface spawn {
         tool-components: list<tool-component-source>,
     }
 
-    /// Which agent a child runs. The caller builds it.
+    /// Which agent a subagent runs. The caller builds it.
     @unstable(feature = agent-spawn)
     variant agent-source {
         /// An agent definition in the implementer's catalog, by a name the
@@ -111,52 +111,52 @@ interface spawn {
         other(string),
     }
 
-    /// What a child may spend over its whole life. `none` takes the
+    /// What a subagent may spend over its whole life. `none` takes the
     /// implementer's default. A subtree's spend counts against every
     /// ancestor too.
     ///
     /// This is the parent's cap. `run-options` is different: its limits
     /// cover one run, and the driver of that run sets them. The implementer
-    /// drives a child's runs within this budget, so a run's `max-steps`
+    /// drives a subagent's runs within this budget, so a run's `max-steps`
     /// never exceeds `max-steps-per-run`.
     @unstable(feature = agent-spawn)
     record spawn-budget {
-        /// Runs the child's own session may take, whoever starts them (the
+        /// Runs the subagent's own session may take, whoever starts them (the
         /// caller, a person, a trigger). Its descendants' runs count under
         /// their own `max-runs`.
         max-runs: option<u32>,
-        /// Model calls in any one of the child's runs.
+        /// Model calls in any one of the subagent's runs.
         max-steps-per-run: option<u32>,
-        /// Prompt plus completion tokens across the child's subtree.
+        /// Prompt plus completion tokens across the subagent's subtree.
         max-total-tokens: option<u64>,
-        /// Time from admission; passing it ends the child and its subtree.
+        /// Time from admission; passing it ends the subagent and its subtree.
         max-duration: option<duration>,
-        /// Children its subtree may spawn in all.
+        /// Subagents its subtree may spawn in all.
         max-spawns: option<u32>,
         /// Runs in progress at once across its subtree, its share of the
         /// tree's limit. `none` takes the implementer's default, a part of
         /// what the tree allows, so one subtree cannot take every place.
         max-concurrent-runs: option<u32>,
-        /// Children not yet ended across its subtree, its share of the
+        /// Subagents not yet ended across its subtree, its share of the
         /// tree's limit, defaulting the same way.
-        max-live-children: option<u32>,
+        max-live-subagents: option<u32>,
     }
 
-    /// A power a child may receive; it gets one only if the caller holds it.
-    /// Every child also gets `session-tree`, which reads only its own place
+    /// A power a subagent may receive; it gets one only if the caller holds it.
+    /// Every subagent also gets `session-tree`, which reads only its own place
     /// and the sessions below it.
     @unstable(feature = agent-spawn)
     variant agent-power {
-        /// Spawn and drive children of its own.
+        /// Spawn and drive subagents of its own.
         spawn,
         /// Ask which tool components are available.
         tool-discovery,
         /// Load tool components into itself.
         tool-loading,
         /// Hold a mailbox and exchange messages with its peers (`peers`):
-        /// its parent, its siblings and its own children, each only if it
+        /// its parent, its siblings and its own subagents, each only if it
         /// holds this power too. Refused (`invalid`) with a
-        /// `structured-only` output, whose point is that the child's text
+        /// `structured-only` output, whose point is that the subagent's text
         /// reaches no one. An implementer that does not serve `peers`
         /// answers `invalid`.
         peers,
@@ -166,7 +166,7 @@ interface spawn {
         other(string),
     }
 
-    /// Everything needed to start a child. Construction is lenient; `spawn`
+    /// Everything needed to start a subagent. Construction is lenient; `spawn`
     /// validates.
     @unstable(feature = agent-spawn)
     record spawn-request {
@@ -193,12 +193,12 @@ interface spawn {
         /// Runs in progress at once, in the tree or under an ancestor's
         /// `max-concurrent-runs`.
         concurrent-runs,
-        /// Children not yet ended, in the tree or under an ancestor's
-        /// `max-live-children`.
-        live-children,
-        /// Children spawned in all, in the tree or under a child's
+        /// Subagents not yet ended, in the tree or under an ancestor's
+        /// `max-live-subagents`.
+        live-subagents,
+        /// Subagents spawned in all, in the tree or under a subagent's
         /// `max-spawns`.
-        total-children,
+        total-subagents,
         /// Approvals pending at once.
         pending-approvals,
         /// A limit this version does not name, by its kebab-case name, never
@@ -217,7 +217,7 @@ interface spawn {
         max: option<u64>,
     }
 
-    /// Why `spawn` returned no child. Detail strings in this and the other
+    /// Why `spawn` returned no subagent. Detail strings in this and the other
     /// errors here are diagnostic: the implementer's own words, safe to show
     /// the caller, never to be parsed.
     @unstable(feature = agent-spawn)
@@ -230,7 +230,7 @@ interface spawn {
         denied(option<string>),
         /// The caller's own subtree is being stopped. Retry after it stops.
         stopping,
-        /// The caller has a child of that name with a different request.
+        /// The caller has a subagent of that name with a different request.
         name-taken,
         /// A limit would be exceeded.
         over-limit(spawn-limit-exceeded),
@@ -251,15 +251,15 @@ interface spawn {
     variant send-error {
         /// Spawning is no longer enabled for this caller. Permanent.
         disabled,
-        /// A run is in progress in this child. Retry after it ends.
+        /// A run is in progress in this subagent. Retry after it ends.
         busy,
-        /// The child's subtree, or the caller's own, is being stopped. Retry
+        /// The subagent's subtree, or the caller's own, is being stopped. Retry
         /// after the stop completes.
         stopping,
-        /// The child takes no more runs; its state says why. Only a raised
+        /// The subagent takes no more runs; its state says why. Only a raised
         /// budget lifts it.
         halted,
-        /// The child has ended. Permanent.
+        /// The subagent has ended. Permanent.
         ended,
         /// The run id exists with a different message.
         name-taken,
@@ -280,7 +280,7 @@ interface spawn {
     variant wait-error {
         /// Spawning is no longer enabled for this caller. Permanent.
         disabled,
-        /// The caller never sent a run of that id to this child.
+        /// The caller never sent a run of that id to this subagent.
         unknown-run,
         /// The run failed, or its outcome is no longer kept.
         failed(session-run-error),
@@ -297,7 +297,7 @@ interface spawn {
     variant lookup-error {
         /// Spawning is not enabled for this caller. Permanent.
         disabled,
-        /// The caller has no child of that name.
+        /// The caller has no subagent of that name.
         unknown,
         /// Could not be served now. Retry may succeed.
         unavailable(option<string>),
@@ -305,7 +305,7 @@ interface spawn {
         other(option<string>),
     }
 
-    /// Why a read of, or an act on, a child failed.
+    /// Why a read of, or an act on, a subagent failed.
     @unstable(feature = agent-spawn)
     variant subagent-error {
         /// Spawning is no longer enabled for this caller. Permanent.
@@ -318,7 +318,7 @@ interface spawn {
         other(option<string>),
     }
 
-    /// A first run to start with the child.
+    /// A first run to start with the subagent.
     @unstable(feature = agent-spawn)
     record first-run {
         /// The run's id.
@@ -327,7 +327,7 @@ interface spawn {
         message: user-message,
     }
 
-    /// A reference to one of the caller's own children. Dropping it releases
+    /// A reference to one of the caller's own subagents. Dropping it releases
     /// the reference only. It works only for the component that obtained it:
     /// passed to another component, every method that can fail answers
     /// `not-owner`.
@@ -357,17 +357,17 @@ interface spawn {
         watch-run: async func(run-id: run-id) -> result<session-run, wait-error>;
 
         /// The outcome of a run the caller sent here, once it ends. Works
-        /// from any later run and after the child has ended.
+        /// from any later run and after the subagent has ended.
         @unstable(feature = agent-spawn)
         wait: async func(run-id: run-id) -> result<run-outcome, wait-error>;
 
-        /// Cancel every run in this child's subtree, at whatever phase it has
+        /// Cancel every run in this subagent's subtree, at whatever phase it has
         /// reached. Resolves when all have stopped; nothing to cancel is ok.
-        /// A pending child stays pending.
+        /// A pending subagent stays pending.
         @unstable(feature = agent-spawn)
         cancel: async func() -> result<_, subagent-error>;
 
-        /// End the child and every session below it, after cancelling as
+        /// End the subagent and every session below it, after cancelling as
         /// `cancel` does. Consumes the handle, even when it fails; `get-subagent`
         /// gets a new one. Once begun, ending completes even if this call
         /// fails; ending again (through `get-subagent`) is harmless and reports
@@ -376,8 +376,8 @@ interface spawn {
         end: static async func(this: subagent) -> result<_, subagent-error>;
     }
 
-    /// Create the caller's child named `name` and its first run, together or
-    /// not at all, or return the child if it exists with this request and
+    /// Create the caller's subagent named `name` and its first run, together or
+    /// not at all, or return the subagent if it exists with this request and
     /// first run. The name is 1 to 64 characters of `[a-z0-9-]`. Resolves
     /// when the request is accepted, pending or admitted. `watch-run` follows
     /// the first run.
@@ -388,7 +388,7 @@ interface spawn {
         first: option<first-run>,
     ) -> result<subagent, spawn-error>;
 
-    /// The caller's child named `name`, ended or not.
+    /// The caller's subagent named `name`, ended or not.
     @unstable(feature = agent-spawn)
     get-subagent: async func(name: string) -> result<subagent, lookup-error>;
 }

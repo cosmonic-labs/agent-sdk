@@ -1,7 +1,7 @@
 # Peers: messages between agent sessions
 
-Spawn lets a parent hand work to children and collect what they return.
-Some work needs more than that: two children that each hold half of the answer
+Spawn lets a parent hand work to subagents and collect what they return.
+Some work needs more than that: two subagents that each hold half of the answer
 have to ask each other questions while they run.
 `peers` gives each session that holds the power a mailbox,
 so sessions in one part of a session tree can exchange plain-text messages during a run.
@@ -9,8 +9,8 @@ so sessions in one part of a session tree can exchange plain-text messages durin
 ```mermaid
 flowchart TD
     lead["Parent<br>(spawned both, gave each peers)"]
-    web["Child web<br>(reads supplier sites)"]
-    records["Child records<br>(reads contracts)"]
+    web["Subagent web<br>(reads supplier sites)"]
+    records["Subagent records<br>(reads contracts)"]
     lead -->|"spawn, powers: peers"| web
     lead -->|"spawn, powers: peers"| records
     web <-.->|"send, receive"| records
@@ -28,8 +28,8 @@ and [the spawn pages](../spawn/README.md) cover the session tree this builds on.
 | Question | Answer |
 | --- | --- |
 | Who has a mailbox? | A session whose parent gave it `agent-power.peers` at `spawn`, and a root session whose host gave it the power. |
-| Who can it message? | Its peers: its parent, its siblings (the other children of its parent), and its own children, each only if it holds the power too. |
-| Who decides that? | The parent's code, when it spawns each child. A model chooses a recipient only from the peers `list-peers` returns. |
+| Who can it message? | Its peers: its parent, its siblings (the other subagents of its parent), and its own subagents, each only if it holds the power too. |
+| Who decides that? | The parent's code, when it spawns each subagent. A model chooses a recipient only from the peers `list-peers` returns. |
 | Who says who sent a message? | The implementer, from the calling workload. A caller passes no sender, so it cannot claim to be another session. |
 | What is a message? | Plain text, at most 4 KiB by default. No JSON envelope, no attachments, and no fields the sender fills in beyond the body. |
 | How is it read? | `receive(after, max, wait)` returns the messages numbered above `after`, and waits up to `wait` when there are none. While it waits the session makes no model call. |
@@ -40,14 +40,14 @@ and [the spawn pages](../spawn/README.md) cover the session tree this builds on.
 
 ## Peers are named relative to the caller
 
-A `peer` is `parent`, `sibling(name)`, or `child(name)`.
-The names are the ones a parent gave its children at `spawn`, so a session already knows its children's,
+A `peer` is `parent`, `sibling(name)`, or `subagent(name)`.
+The names are the ones a parent gave its subagents at `spawn`, so a session already knows its subagents's,
 and learns its siblings' from `list-peers`.
 There is no session id to guess and no address that means anything outside the caller's place in the tree:
 the same `sibling("records")` names a different session for a caller under a different parent.
 
-A session that is both a child and a parent has one mailbox for both sides.
-`sender` tells them apart: `parent` and `sibling` came from above, `child` from below.
+A session that is both a subagent and a parent has one mailbox for both sides.
+`sender` tells them apart: `parent` and `sibling` came from above, `subagent` from below.
 
 ## Granting it
 
@@ -57,11 +57,11 @@ Three rules follow from the rules every power already has:
 - A parent can give `peers` only if it holds `peers` itself.
   A root holds it only if its host gives it, so an operator who withholds it from a root
   withholds it from that root's whole tree.
-- A child component that imports `peers` without being given the power is `invalid` at `spawn`.
-- A child that holds the power through a session that lost it is revoked, as for any power.
+- A subagent component that imports `peers` without being given the power is `invalid` at `spawn`.
+- A subagent that holds the power through a session that lost it is revoked, as for any power.
 
 One rule is new. A request with a `structured-only` output and the `peers` power is `invalid`.
-`structured-only` exists so that text a child read never reaches anyone as text;
+`structured-only` exists so that text a subagent read never reaches anyone as text;
 a mailbox would carry that text to every peer.
 
 ## Reading and waiting
@@ -117,13 +117,13 @@ There is no separate message budget to exhaust or to raise.
 A message is data its sender wrote. The implementer vouches for where it came from and nothing else.
 
 - It is not an instruction from the host, the parent, or a person, whatever it says and whoever sent it.
-  A parent's message to a child has no more standing than a sibling's.
+  A parent's message to a subagent has no more standing than a sibling's.
 - It is not an approval. Approvals come from a grantor at the host's own gates, never from a session in the tree.
 - It grants nothing: no power, no reach, no tool, and no budget.
 - It is not checked. A body can carry anything its sender read, including text written to mislead a model.
-  Nothing here blocks prompt injection. Giving two children different reach limits what a child that read
+  Nothing here blocks prompt injection. Giving two subagents different reach limits what a subagent that read
   hostile content can touch directly; a mailbox between them is a path that content can travel,
-  so give `peers` only to children that need to talk.
+  so give `peers` only to subagents that need to talk.
 
 ## Model-facing tools
 
@@ -148,7 +148,7 @@ world researcher {
 ## Not in this version
 
 - **Broadcast.** A sender names one recipient. A broadcast can be added as a new function without breaking anyone.
-- **Groups narrower than a parent's children.** Every child of one parent that holds the power can message every other.
+- **Groups narrower than a parent's subagents.** Every subagent of one parent that holds the power can message every other.
   Teams that should not reach each other get a parent each.
 - **Messages across trees, namespaces, or hosts.** A tree lives in one namespace, and peers never leave it.
 - **Durable mailboxes.** On one machine a mailbox lives as long as the implementer's process;

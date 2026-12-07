@@ -1,17 +1,17 @@
 package cosmonic:agent@0.4.6;
 
 /// The caller may exchange plain-text messages with its peers: its parent,
-/// its siblings and its own children in the session tree, each only if it
+/// its siblings and its own subagents in the session tree, each only if it
 /// holds this power too. Unstable behind `agent-swarm`, which needs
 /// `agent-spawn` and with it the three features `agent-spawn` needs: peers
-/// come from spawning, and a child holds this power only when its parent
+/// come from spawning, and a subagent holds this power only when its parent
 /// gave it `agent-power.peers`.
 ///
 /// Every session that holds the power has one mailbox. Like `session` and
 /// `run`, nothing here names it: the implementer binds the caller's own.
 /// The implementer routes every message and identifies the sender itself,
 /// from the caller, so nothing a caller passes says who it is. Peers are
-/// named relative to the caller (`parent`, `sibling`, `child`), so a name
+/// named relative to the caller (`parent`, `sibling`, `subagent`), so a name
 /// means nothing outside the caller's own place in the tree.
 ///
 /// Each mailbox numbers its messages from 1, in the order the implementer
@@ -37,15 +37,15 @@ interface peers {
     use wasi:clocks/types@0.3.0.{duration};
 
     /// One of the caller's peers, named relative to the caller. Names are
-    /// the ones a parent gave its children at `spawn`.
+    /// the ones a parent gave its subagents at `spawn`.
     @unstable(feature = agent-swarm)
     variant peer {
         /// The session that spawned the caller.
         parent,
-        /// Another child of the caller's parent, by its name.
+        /// Another subagent of the caller's parent, by its name.
         sibling(string),
-        /// One of the caller's own children, by its name.
-        child(string),
+        /// One of the caller's own subagents, by its name.
+        subagent(string),
         /// A kind of peer this version does not name, by its kebab-case
         /// name, never empty. As a recipient, an implementer that does not
         /// serve it answers `unknown-recipient`. As a sender, treat it as a
@@ -56,14 +56,14 @@ interface peers {
     /// Who first wrote a forwarded message, as its reader can know it.
     @unstable(feature = agent-swarm)
     variant original-sender {
-        /// A session the caller can name: its parent, a child of its
-        /// parent or one of its own children. It need not be one the
+        /// A session the caller can name: its parent, a subagent of its
+        /// parent or one of its own subagents. It need not be one the
         /// caller can message.
         peer(peer),
         /// The caller itself: its own message came back to it.
         caller,
         /// A session the caller cannot name, such as its parent's parent
-        /// or a child of the peer that forwarded the message.
+        /// or a subagent of the peer that forwarded the message.
         outside,
         /// An origin this version does not name, by its kebab-case name,
         /// never empty. Treat it as `outside`.
@@ -159,8 +159,8 @@ interface peers {
     }
 
     /// The peers the caller can message now: its parent, then its
-    /// siblings, then its own children, each only if it holds this power,
-    /// has started and has not ended. Siblings and children are listed
+    /// siblings, then its own subagents, each only if it holds this power,
+    /// has started and has not ended. Siblings and subagents are listed
     /// oldest first. May be empty.
     @unstable(feature = agent-swarm)
     list-peers: async func() -> result<list<peer>, list-peers-error>;
