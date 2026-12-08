@@ -261,6 +261,8 @@ Every root session has a token and an active-time budget, budgets cover a sessio
 and ancestor remainders are reported coarsely.
 A tree that can spawn would otherwise have no bound on what it spends.
 Exact ancestor figures would let one subtree read how much its siblings spend.
+A root granted no model alias has a token budget of zero, which keeps the rule without an exception:
+nothing in its tree can call a model, and zero is the budget that says so (3.34).
 
 ### 3.16 Stopping reaches the subtree
 
@@ -447,7 +449,11 @@ and anything else refuses the root before it runs.
   which also keeps a newer manifest from running unbounded on an older host.
 - **Clamping hides a disagreement.** A manifest that asks for more than the operator allows is wrong about its host;
   lowering it silently would let it run with a budget its author never saw.
-- **Zero is refused.** It is what a failed parse most often yields, and a root that may do nothing is one not to deploy.
+- **Zero means none only where none is useful.** `max-spawns` and `max-live-subagents` take `0`, meaning the session may not spawn,
+  which an operator or a parent may well want to say.
+  For the other five a zero leaves a session that can never take a run or make a model call,
+  and is what a failed parse most often yields, so it is refused.
+  The rule is the same in a spawn request and in a root's binding (CONFORMANCE 10.12), so one field never has two meanings.
 
 ### 3.32 A model binding's caps never stand in for the tree's budget
 
@@ -458,13 +464,71 @@ Using a per-call cap as the tree's budget when none is set gives a tree a budget
 or, read as "a cap exists", no tree budget at all.
 The per-call cap still matters to the tree: it is the output the broker reserves before each call (CONFORMANCE 10.3).
 
-### 3.33 A root reads its budget as a subagent does
+### 3.33 Every limit that can refuse has a remaining figure
 
-A root reads what it has left through `session-tree.get-lineage`, which already reports tokens, time, and runs.
-No function reports the configured values:
+`remaining-spawn-budget` reports spawns, runs in progress, and live subagents beside tokens, time, and runs,
+for the caller and, coarsely, for its tightest ancestor.
+A root reads its budget through the same `get-lineage` as any session, and no function reports the configured values:
 a guest plans against what is left, and the configuration is the operator's.
-Spawns, concurrent runs, and live subagents are not in `remaining-spawn-budget`, which cannot gain a field before a breaking release (3.23);
-the configured limit arrives as `max` in an `over-limit` answer.
+
+- **A limit a guest can only hit is a limit it cannot plan around.**
+  `over-limit` reports a ceiling after a refusal, not what is free before one,
+  so a parent deciding how wide to fan out had to guess or probe.
+- **Fields, not a new function.** The record is unstable, and an unstable item may change shape in a patch release,
+  so the figures sit where the others are instead of in a second call that could disagree with the first.
+  The rule that records grow only at a breaking release (3.23) binds stable consumers; this breaks only those of the unstable gate.
+- **Reservations count.** A figure is the limit less everything held against it,
+  including tokens reserved for calls in flight and the place an accepted spawn or run holds.
+  Reporting settled spend alone would show room that a new call or spawn cannot actually take,
+  and would differ between implementers that settle at different times.
+- **The count figures are always set.** Each of the three resolves to a number for every session, so `option` would only add a case nobody meets.
+- **Ancestor counts are coarse for the same reason ancestor tokens are** (3.15):
+  an exact count of free places above a subtree is a live reading of what its siblings are doing.
+
+### 3.34 A root that can call a model must be given a token budget
+
+A root granted a model alias is refused when neither its binding nor the operator's default for the host supplies `max-total-tokens`.
+Tokens are spend, and any amount the host picked would be spend nobody chose (5.22),
+so the only safe answer to a missing value is not to run.
+An operator's default counts, because the operator is who the budget belongs to:
+setting it once for a host is the same decision as setting it on each binding.
+A manifest that carries the key behaves the same on every host; one that omits it depends on its host, and says so by omitting it.
+
+A root granted no model alias is exempt, with a token budget of zero.
+Requiring a key that can bound nothing would be ceremony,
+and zero is exact: nothing in its tree can call a model, because a subagent's model is one its parent was granted.
+
+Time and the tree-wide counts are different.
+They bound how long and how wide, tokens bound the spend within them, and a sensible number exists,
+so an implementer supplies a default and CONFORMANCE 10.9 recommends one (5.15).
+
+### 3.35 Lowering a budget stops nothing
+
+A change to a root's budget applies in one atomic step to what is asked for afterwards,
+and everything accepted or reserved before it stands.
+
+- **One rule for every item.** Tokens, places, and counts all behave the same way,
+  so an operator can predict a change without knowing how each is metered.
+- **No cancellation by side effect.** Cancelling work to fit a new limit would turn a budget edit into a stop,
+  with partial effects and a choice of victims the operator never made.
+  Stopping is its own act, with its own barrier (3.16).
+- **The overshoot is bounded.** Spend can pass a lowered token budget only by what was already reserved,
+  and occupancy falls on its own as work ends.
+- **Atomic, so it is testable.** No acceptance is checked against one old value and one new one,
+  so two hosts given the same change at the same point accept the same requests.
+- **Shares stay fixed.** A subagent's default share was fixed in its snapshot, which is what its grantor approved;
+  recomputing it would change an approved request after the fact. Ancestors' limits bind it either way.
+
+### 3.36 Shares round down, and a tree limit of one belongs to the root
+
+Default shares are half of the tree's limit, or a quarter of the spawns left, rounded down.
+Rounding down never gives away the place each tree-wide limit keeps for the root, since half of L rounded down is at most L - 1,
+and it is the one rounding every integer type agrees on.
+With a limit of 1 the share is zero and the single place is the root's.
+That is the reading that keeps the guarantee (the root can always run and spawn) at the smallest limit,
+and it tells an operator plainly that delegation needs a limit of at least 2.
+A subagent whose default share of concurrent runs is zero is refused at spawn instead of being created unable to run,
+so the caller learns at once, with an `over-limit` that names the limit.
 
 ## 4. Where this departs from the WIT design guidance
 
@@ -627,6 +691,21 @@ The ceiling belongs to the operator, and a guest already reads what is left (3.3
 A manifest would need one key per host it might land on,
 and a host that recognized none of them would run the tree with a budget nobody set.
 
+### 5.28 Requiring the token key on every binding
+
+Counting only the binding's own key would make every manifest behave the same on every host,
+but an operator could not set a budget once for a host, and every root would repeat it.
+The operator's default is the operator's decision too (3.34).
+
+### 5.29 Cancelling work to fit a lowered limit
+
+See 3.35: a budget change never stops anything.
+
+### 5.30 A separate function for the count figures
+
+A second call could be read at a different moment from `get-lineage` and disagree with it,
+and it would exist only to avoid changing an unstable record (3.33).
+
 ## 6. Still open
 
 ### 6.1 Narrowing a running instance's reach
@@ -645,19 +724,3 @@ Peer messaging is now `mailbox` ([agent communication](../agent-communication/RE
 membership is a power, `agent-power.mailbox`, that a `structured-only` subagent cannot hold.
 A guard against re-sending a subagent that keeps failing,
 and input schemas for catalog agents, are notes for then.
-
-### 6.4 An unset root token budget
-
-What a host does with a root granted a model alias whose `max-total-tokens` the binding does not set is not decided.
-CONFORMANCE 2.10 states the recommended rule and marks it as a recommendation.
-
-| Option | Consequence |
-| --- | --- |
-| The operator's host-wide default, and refuse without one (recommended; what 2.10 says) | Fails closed: no tree spends tokens nobody chose. An operator can make the key optional on a host, and a manifest without the key then depends on the host it lands on. |
-| Refuse unless the binding itself sets the key | Fails closed, and a manifest behaves the same on every host. Every root that can call a model carries the key, with no way for an operator to set it once. |
-| A numeric default in these documents | Works at once and identically everywhere, but the number is wrong for most trees (5.22). |
-| No token limit | Contradicts 3.15: a tree that can spawn would have no bound on spend. Not a candidate. |
-
-Two smaller questions ride on the same decision:
-whether a root's `max-duration` should also have no recommended default and be refused when unset,
-and whether a root with no model alias should carry the token key anyway, so that every root is configured alike.

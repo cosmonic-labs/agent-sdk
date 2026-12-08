@@ -211,11 +211,21 @@ interface spawn-types {
         usage: session-usage-total,
     }
 
-    /// What the caller has left. Its own figures are exact. Ancestor figures
-    /// are coarse (rounded down to a power of two tokens or a whole minute,
-    /// refreshed at most once a minute). That narrows what one subtree can
-    /// learn of another's spending but does not close it: a change in a
-    /// coarse figure still says that something below the ancestor spent.
+    /// What the caller has left: for each limit, the limit less everything
+    /// held against it, never below zero. Reservations are held against a
+    /// limit as well as settled spend: the tokens reserved for model calls in
+    /// flight, and the place each spawn and run holds from the moment it is
+    /// accepted. So a figure is what the caller's subtree could still take
+    /// when it was read. It is a reading, never a reservation: a later
+    /// spawn, run or model call can still be refused.
+    ///
+    /// The caller's own figures are exact. Ancestor figures are coarse
+    /// (tokens and counts rounded down to a power of two, time to a whole
+    /// minute, each refreshed at most once a minute) and never say which
+    /// ancestor they came from. That narrows what one subtree can learn of
+    /// another's spending but does not close it: a change in a coarse
+    /// figure still says that something below the ancestor spent. For a
+    /// root, each ancestor figure is its own figure, coarse.
     @unstable(feature = agent-spawn)
     record remaining-spawn-budget {
         /// Tokens left under its own budget; none if it sets no limit.
@@ -225,11 +235,31 @@ interface spawn-types {
         duration: option<duration>,
         /// Runs left under its own `max-runs`; none if no limit.
         runs: option<u32>,
+        /// Subagents its subtree may still spawn under its own `max-spawns`.
+        /// Every subagent spawned counts, pending or ended. Set whether or
+        /// not the caller holds `spawn`, as the next two are.
+        spawns: u32,
+        /// Runs its subtree may still start under its own
+        /// `max-concurrent-runs`. Every run accepted and not yet ended
+        /// counts, the caller's own and those still `blocked` included.
+        concurrent-runs: u32,
+        /// Subagents its subtree may still hold under its own
+        /// `max-live-subagents`. Every subagent not yet ended counts,
+        /// pending ones included.
+        live-subagents: u32,
         /// The tightest ancestor's tokens left, coarse. Always set, since
-        /// every root is finite; for a root it is its own budget, coarse.
+        /// every root is finite.
         ancestor-tokens: u64,
-        /// The tightest ancestor's time left, coarse; for a root, its own.
+        /// The tightest ancestor's time left, coarse.
         ancestor-duration: duration,
+        /// The fewest subagents any ancestor's subtree may still spawn,
+        /// coarse.
+        ancestor-spawns: u32,
+        /// The fewest runs any ancestor's subtree may still start, coarse.
+        ancestor-concurrent-runs: u32,
+        /// The fewest subagents any ancestor's subtree may still hold,
+        /// coarse.
+        ancestor-live-subagents: u32,
     }
 
     /// Why a run is paused.
