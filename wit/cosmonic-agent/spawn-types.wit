@@ -77,8 +77,9 @@ interface spawn-types {
         withdrawn,
         /// Its components could not start.
         start-failed(option<string>),
-        /// A budget is spent, until an operator or person raises it. A
-        /// subagent's own `max-duration` ends it instead.
+        /// A budget is spent, until an operator or person raises it or
+        /// tokens reserved against it are released. A subagent's own
+        /// `max-duration` ends it instead.
         exhausted(session-budget-item),
         /// It no longer fits its ancestors' current reach or policy.
         revoked(option<string>),
@@ -105,7 +106,8 @@ interface spawn-types {
         /// ids in `activity.running` and `last-run.run` are `none` too.
         live(session-status),
         /// Admitted, but takes no more runs, for this reason. It keeps its
-        /// conversation. Only `exhausted` lifts, when the budget is raised.
+        /// conversation. Only `exhausted` lifts, when the budget has room
+        /// again.
         halted(stop-reason),
         /// `ended(none)` means an admitted session closed through an orderly
         /// `end`. Other endings carry their stop reason. For example,
