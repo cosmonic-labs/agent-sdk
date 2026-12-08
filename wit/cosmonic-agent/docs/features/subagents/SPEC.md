@@ -391,6 +391,81 @@ A grant the caller holds but cannot use, such as a volume with no filesystem imp
 would otherwise let it load a tool component that turns that inert grant live with no one asked.
 Using reach also matches how a component is admitted (3.3), so one rule decides both.
 
+### 3.29 A root's budget has `spawn-budget`'s items, and the operator sets it
+
+A root's budget is the seven items of `spawn-budget` under the same names, set by the operator (CONFORMANCE 2.10).
+A parent caps each subagent, and the operator stands where a root's parent would,
+so one vocabulary covers every session in the tree and an operator learns it once.
+The tree-wide limits that already had defaults (runs in progress, live subagents, subagents spawned)
+are the root's `max-concurrent-runs`, `max-live-subagents`, and `max-spawns`, which had no stated way to be set.
+
+Each item bounds what its name says at the top of the tree:
+
+- **Tokens, spawns, concurrent runs, and live subagents are totals over the whole tree,**
+  as they are over a subagent's subtree.
+- **Runs and steps per run cover the root's own session,** as a subagent's cover its own.
+- **Duration is active time, and spending it halts.**
+  A subagent's `max-duration` is a lifetime from admission that ends it.
+  A root is often a conversation a person returns to for weeks,
+  so a lifetime would end it while idle, and ending would discard a conversation that raising the budget could resume.
+  The WIT already says a root's time is on the active-time clock (`remaining-spawn-budget`).
+
+Depth is not a `spawn-budget` item and stays operator policy with a default (CONFORMANCE 10.9).
+
+### 3.30 The root's budget lives on its spawn binding
+
+The operator sets the budget in the bind configuration that offers the root workload `session-tree` and `spawn`,
+under keys that are the `spawn-budget` field names behind the prefix `root-budget-`.
+
+- **A guest never sets its own ceiling.** Bind configuration comes from whoever deploys the root, not from a call,
+  so no import, spawn request, or grant can carry it,
+  and a request that tries is `invalid` instead of ignored.
+- **It travels with the manifest.** A budget kept only in a host's own settings would make one manifest behave differently on two hosts.
+  On the binding, a manifest that sets a key means the same thing on every host.
+- **It sits with the power it bounds.** The binding that makes a workload a root able to grow a tree is where its bound is read,
+  beside the session id (CONFORMANCE 2.2).
+- **The prefix prevents collisions.** Bind configuration is a flat map of strings, a runtime may merge the configuration of several bindings,
+  and other bindings already use nearby names (`max-tokens`, `max-offered-functions`).
+  A prefix plus the exact field name needs no lookup table and leaves room for other budgets.
+
+Host-wide defaults and maximums stay the operator's, set however the host provides,
+because they describe the host and not one root.
+
+### 3.31 A budget value has one spelling, and a bad one refuses the root
+
+A count is plain decimal digits, a duration is a count and one unit letter (`s`, `m`, or `h`),
+and anything else refuses the root before it runs.
+
+- **Two hosts must read one string as one number.** A bare `86400` is a day in seconds and a minute and a half in milliseconds.
+  `2M` is two million or 2,097,152. With one spelling there is nothing to interpret.
+- **The duration grammar is the common subset.** One count and one unit is valid in the duration syntaxes operators already write,
+  and it needs no library, so every host parses it identically.
+  Whole seconds are fine enough: ancestors see time in whole minutes.
+- **An ignored key is an unbounded tree.** A typo in a key or a value that fell back to a default, or to no limit,
+  would spend what nobody chose, and nothing would say so until the bill.
+  So a key under the prefix that the host does not know is refused too,
+  which also keeps a newer manifest from running unbounded on an older host.
+- **Clamping hides a disagreement.** A manifest that asks for more than the operator allows is wrong about its host;
+  lowering it silently would let it run with a budget its author never saw.
+- **Zero is refused.** It is what a failed parse most often yields, and a root that may do nothing is one not to deploy.
+
+### 3.32 A model binding's caps never stand in for the tree's budget
+
+A model binding's caps and a root's budget are separate limits, every one applies, and the tightest refuses.
+They bound different things: `max-tokens` bounds what one call generates,
+a per-model cap bounds one model, and the root's budget bounds one tree across every model it uses.
+Using a per-call cap as the tree's budget when none is set gives a tree a budget of a few thousand tokens,
+or, read as "a cap exists", no tree budget at all.
+The per-call cap still matters to the tree: it is the output the broker reserves before each call (CONFORMANCE 10.3).
+
+### 3.33 A root reads its budget as a subagent does
+
+A root reads what it has left through `session-tree.get-lineage`, which already reports tokens, time, and runs.
+No function reports the configured values:
+a guest plans against what is left, and the configuration is the operator's.
+Spawns, concurrent runs, and live subagents are not in `remaining-spawn-budget`, which cannot gain a field before a breaking release (3.23);
+the configured limit arrives as `max` in an `over-limit` answer.
+
 ## 4. Where this departs from the WIT design guidance
 
 ### 4.1 Virtualization
@@ -521,6 +596,37 @@ It was not adopted: what counts as unbounded (a `maxLength`, an `enum`, a `patte
 and a caller that writes its own schema can already leave strings out.
 The guide says to, and CONFORMANCE 7.21 says plainly that the schema is not checked for them.
 
+### 5.22 A numeric default token budget
+
+Any number is wrong for most trees: token needs differ by orders of magnitude between a local model and a frontier one,
+and between a one-line answer and a day of review.
+A default low enough to be safe halts real work, and one high enough to be useful is spend nobody chose.
+Time and counts get recommended defaults (CONFORMANCE 10.9) because tokens bound spend within them.
+
+### 5.23 A model binding's `max-tokens` as the fallback token budget
+
+See 3.32: it is a per-call cap, not a tree total.
+
+### 5.24 Clamping a value to the operator's maximum
+
+See 3.31: the root is refused instead.
+
+### 5.25 Other spellings for a duration
+
+A bare number of seconds reads as milliseconds or nanoseconds elsewhere, including in the WIT's own `duration`.
+ISO 8601 (`PT24H`) is unambiguous but unfamiliar in configuration and needs a real parser.
+Compound and fractional forms (`1h30m`, `1.5h`) give one value many spellings and each host its own edge cases.
+
+### 5.26 A root budget in the WIT
+
+A field on `run-options`, or a function to request a budget, would let a driver or a guest name the root's ceiling.
+The ceiling belongs to the operator, and a guest already reads what is left (3.33).
+
+### 5.27 Key names left to each host
+
+A manifest would need one key per host it might land on,
+and a host that recognized none of them would run the tree with a budget nobody set.
+
 ## 6. Still open
 
 ### 6.1 Narrowing a running instance's reach
@@ -539,3 +645,19 @@ Peer messaging is now `mailbox` ([agent communication](../agent-communication/RE
 membership is a power, `agent-power.mailbox`, that a `structured-only` subagent cannot hold.
 A guard against re-sending a subagent that keeps failing,
 and input schemas for catalog agents, are notes for then.
+
+### 6.4 An unset root token budget
+
+What a host does with a root granted a model alias whose `max-total-tokens` the binding does not set is not decided.
+CONFORMANCE 2.10 states the recommended rule and marks it as a recommendation.
+
+| Option | Consequence |
+| --- | --- |
+| The operator's host-wide default, and refuse without one (recommended; what 2.10 says) | Fails closed: no tree spends tokens nobody chose. An operator can make the key optional on a host, and a manifest without the key then depends on the host it lands on. |
+| Refuse unless the binding itself sets the key | Fails closed, and a manifest behaves the same on every host. Every root that can call a model carries the key, with no way for an operator to set it once. |
+| A numeric default in these documents | Works at once and identically everywhere, but the number is wrong for most trees (5.22). |
+| No token limit | Contradicts 3.15: a tree that can spawn would have no bound on spend. Not a candidate. |
+
+Two smaller questions ride on the same decision:
+whether a root's `max-duration` should also have no recommended default and be refused when unset,
+and whether a root with no model alias should carry the token key anyway, so that every root is configured alike.

@@ -24,6 +24,8 @@ flowchart TD
 A parent sets each subagent's budget when it spawns it,
 and everything a session spends also counts against every session above it,
 so a root's budget bounds its whole tree.
+A root has no parent, so the operator sets its budget, in the root's spawn binding
+([Set a root's budget](#set-a-roots-budget)).
 
 This page explains the model and walks through common tasks.
 [SPEC.md](SPEC.md) specifies the design and why it is what it is,
@@ -250,6 +252,37 @@ What happens:
 - A tool component in state `set-aside` keeps its approval:
   loading it again brings it back with no new approval (`offered`, or `next-run` where only the next run can call it),
   after the same checks, setting another aside if the budget needs room (6.10).
+
+### Set a root's budget
+
+Goal: as the operator, bound what one root session and everything it spawns may spend.
+
+Set the budget in the configuration of the binding that offers the root workload `spawn` and `session-tree`.
+The keys are the `spawn-budget` field names behind the prefix `root-budget-`:
+
+```yaml
+root-budget-max-total-tokens: "2000000"
+root-budget-max-duration: "8h"
+root-budget-max-spawns: "40"
+root-budget-max-concurrent-runs: "8"
+```
+
+What happens:
+
+- Tokens, spawns, concurrent runs, and live subagents are totals over the whole tree, the root's own share included.
+  `root-budget-max-runs` and `root-budget-max-steps-per-run` cover the root's own session.
+- `root-budget-max-duration` counts active time, the time during which any run in the tree is in progress.
+  When it or the token budget is spent, the tree is halted until the operator raises it; nothing is ended.
+- A count is plain digits (`2000000`, never `2M` or `2e6`).
+  A duration is a count and one unit, `s`, `m`, or `h` (`8h`, never `28800` or `7h30m`).
+- A value the host cannot read, or a `root-budget-` key it does not know, refuses the root before it runs.
+  Nothing is ignored, defaulted, or lowered to fit.
+- A model binding's `max-tokens` bounds one call. It is never the tree's budget, and both apply.
+- A root that can call a model needs a token budget, from its binding or from a default the operator set for the host.
+  Without one it is refused (a recommendation, pending a decision).
+- The agent reads what is left with `session-tree.get-lineage`. It can never set or raise its own budget.
+
+CONFORMANCE 2.10 has the full table, formats, and rules.
 
 ### Delegate a review to subagents
 
