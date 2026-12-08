@@ -115,6 +115,11 @@ interface spawn {
     /// implementer's default. A subtree's spend counts against every
     /// ancestor too.
     ///
+    /// Zero is accepted in `max-spawns` and `max-live-subagents`, where it
+    /// means the subagent may not spawn. In the other five fields a zero
+    /// would leave a subagent that can never take a run or make a model
+    /// call, so `spawn` answers `invalid`.
+    ///
     /// This is the parent's cap. `run-options` is different: its limits
     /// cover one run, and the driver of that run sets them. The implementer
     /// drives a subagent's runs within this budget, so a run's `max-steps`
@@ -131,14 +136,14 @@ interface spawn {
         max-total-tokens: option<u64>,
         /// Time from admission; passing it ends the subagent and its subtree.
         max-duration: option<duration>,
-        /// Subagents its subtree may spawn in all.
+        /// Subagents its subtree may spawn in all. Zero: it may not spawn.
         max-spawns: option<u32>,
         /// Runs in progress at once across its subtree, its share of the
         /// tree's limit. `none` takes the implementer's default, a part of
         /// what the tree allows, so one subtree cannot take every place.
         max-concurrent-runs: option<u32>,
         /// Subagents not yet ended across its subtree, its share of the
-        /// tree's limit, defaulting the same way.
+        /// tree's limit, defaulting the same way. Zero: it may not spawn.
         max-live-subagents: option<u32>,
     }
 
@@ -234,7 +239,8 @@ interface spawn {
         name-taken,
         /// A limit would be exceeded.
         over-limit(spawn-limit-exceeded),
-        /// Malformed: a bad name or schema, an unknown catalog entry or
+        /// Malformed: a bad name or schema, a budget field that may not be
+        /// zero, an unknown catalog entry or
         /// model alias, a source, shape or power this implementer does not
         /// serve, a power the caller lacks, `mailbox` with a `structured-only`
         /// output, an image that could not be read, or a component whose
@@ -256,8 +262,8 @@ interface spawn {
         /// The subagent's subtree, or the caller's own, is being stopped. Retry
         /// after the stop completes.
         stopping,
-        /// The subagent takes no more runs; its state says why. Only a raised
-        /// budget lifts it.
+        /// The subagent takes no more runs; its state says why. Only a budget
+        /// with room again lifts it.
         halted,
         /// The subagent has ended. Permanent.
         ended,

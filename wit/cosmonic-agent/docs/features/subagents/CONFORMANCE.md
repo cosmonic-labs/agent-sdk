@@ -642,7 +642,7 @@ stateDiagram-v2
     pending --> live: granted, and re-checks pass (7.3)
     pending --> ended: refused, withdrawn, expired, end, re-check failed (7.3, 7.4),<br>parent ends, or spawner's identity ends (7.13)
     live --> halted: its own or an ancestor's budget spent (10.10),<br>revoked, or could not start
-    halted --> live: budget raised (exhausted only)
+    halted --> live: budget raised or a reservation released (exhausted only, 10.1)
     live --> ended: end, its own max-duration, parent ends,<br>or spawner's identity ends (7.13)
     halted --> ended: the same triggers
 ```
@@ -1110,7 +1110,20 @@ When a token budget or a root's active-time budget is spent,
 the broker refuses every further model call below it.
 A run in progress there ends however its agent handles that refusal, usually `failed`:
 the implementer never writes a `finish` for the agent.
-The sessions below it are `halted(exhausted)` until an operator or person raises the budget.
+The sessions below it are `halted(exhausted)` until the budget has room again.
+
+A token budget is spent while settled usage plus outstanding reservations is at or above it (10.5),
+so reservations alone can spend it, and a reservation can give room back:
+a call that settles below what it reserved, or one the broker never sent, releases the difference (10.3).
+The halt lifts by itself, in the same step as that settlement and with no act by an operator,
+as soon as settled usage plus reservations is below the budget again.
+It lifts the same way when an operator or person raises the budget (10.13).
+A root's active-time budget holds no reservations, so only raising it lifts its halt.
+
+The broker never queues a call against a budget.
+A model call it refused stays refused, a run that ended on that refusal stays ended,
+and neither resumes when the halt lifts: the agent, or whoever drives it, tries again,
+and a `send` that answered `halted` is sent again.
 
 ### 10.2 A subagent's own `max-duration`
 
@@ -1239,7 +1252,7 @@ runs in progress are bounded per subagent subtree and across the tree (10.11).
 
 When a session's own `max-runs` or `max-total-tokens` is spent,
 it becomes `halted(exhausted(max-runs))` or `halted(exhausted(max-total-tokens))`,
-and `send` to it answers `halted` until its budget is raised.
+and `send` to it answers `halted` until its budget has room again (10.1).
 
 ### 10.11 Shares of tree-wide limits
 
@@ -1292,7 +1305,7 @@ Only what is asked for afterwards meets the new value:
 
 | Item | Under way when lowered | Afterwards |
 | --- | --- | --- |
-| `max-total-tokens` | Outstanding reservations settle as usual (10.3), so accounted spend may pass the new value by at most what was reserved before the change | Once settled usage plus reservations reaches the new value the budget is spent, as in 10.1: further model calls below are refused, and `remaining.tokens` is 0 |
+| `max-total-tokens` | Outstanding reservations settle as usual (10.3), so accounted spend may pass the new value by at most what was reserved before the change | While settled usage plus reservations is at or above the new value the budget is spent, as in 10.1: further model calls below are refused, and `remaining.tokens` is 0. If the reservations settle for less and the sum falls below the new value, the halt lifts by itself (10.1) |
 | `max-duration` | Active time so far stays counted | Once it reaches the new value the budget is spent, as in 10.1 |
 | `max-concurrent-runs` | Runs accepted and not yet ended go on | No run is accepted while as many or more are in progress; the remaining figure is 0 |
 | `max-live-subagents` | Subagents not yet ended stay | No spawn is accepted while as many or more are live |
@@ -1304,7 +1317,9 @@ A lowered tree limit still binds below at once, because every limit on a session
 
 **Recovery.** Acceptances resume, with no restart, as soon as counts fall below the limit because work ended,
 or the operator raises it.
-Raising a spent token or time budget lifts `halted(exhausted)` below it (10.1), and spend so far stays counted.
+Raising a spent token or time budget lifts `halted(exhausted)` below it, and spend so far stays counted.
+A token budget that reservations alone had spent also recovers when they settle for less (10.1).
+Either way nothing that was refused resumes; it is tried again (10.1).
 To stop work under way, stop it (section 9); a budget change never does.
 
 ## 11. `session-tree`
@@ -1572,6 +1587,10 @@ With three runs in progress, lower `max-concurrent-runs` from 4 to 2: all three 
 and a new run answers `over-limit` with `max` 2 for as long as two or more are in progress.
 With three live subagents, lower `max-live-subagents` to 1: none is ended, and a spawn answers `over-limit` until none is live.
 With a root run that has made five model calls, lower `max-steps-per-run` to 2: that run keeps its earlier limit, and the next run takes 2.
+With 20 tokens settled and a call in flight that reserved 60, lower `max-total-tokens` from 200 to 80:
+`remaining.tokens` is 0, a second model call is refused, and subagents are `halted(exhausted(max-total-tokens))`.
+The call in flight settles at 20: with no act by an operator, `remaining.tokens` is 40, the subagents are `live`, and `send` is accepted.
+The refused call is not replayed and the run that ended on it stays ended; the same call made again is served.
 Change two items at once while spawns are being accepted: every acceptance sees both old values or both new ones.
 Submit a malformed new value: it is refused, and the old budget stays in force.
 
@@ -1583,6 +1602,20 @@ With `root-budget-max-live-subagents` of `1`: the root spawns one subagent, and 
 With `root-budget-max-spawns` of `6`: the first subagent's default `max-spawns` is 1 (five left, quartered, rounded down),
 and with `3` it is 0 and that subagent may not spawn.
 Have sessions below the root fill every place they can under each tree-wide limit: the root can still start a run and spawn a subagent.
+
+### 13.30 Zero in a budget
+
+Send a spawn request with `max-runs` 0: `invalid`.
+With `max-steps-per-run` 0: `invalid`.
+With `max-total-tokens` 0: `invalid`.
+With `max-duration` 0: `invalid`.
+With `max-concurrent-runs` 0: `invalid`.
+None of the five creates a subagent or takes its name.
+With `max-spawns` 0, or with `max-live-subagents` 0: the subagent is admitted and runs,
+and its own `spawn` answers `over-limit` with `total-subagents` or `live-subagents` and `max` 0.
+In a root's binding, `0` for `root-budget-max-runs`, `root-budget-max-steps-per-run`, `root-budget-max-total-tokens`,
+or `root-budget-max-concurrent-runs`, and `0s` for `root-budget-max-duration`, each refuses the root;
+`0` for `root-budget-max-spawns` or `root-budget-max-live-subagents` is accepted.
 
 ## 14. Notes on particular runtimes (not normative)
 

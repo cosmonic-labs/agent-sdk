@@ -514,6 +514,11 @@ and everything accepted or reserved before it stands.
   Stopping is its own act, with its own barrier (3.16).
 - **The overshoot is bounded.** Spend can pass a lowered token budget only by what was already reserved,
   and occupancy falls on its own as work ends.
+- **Room that comes back is usable without anyone acting.** Reservations are an upper bound, so a call often settles for less.
+  A tree halted only by reservations recovers by itself when they settle,
+  because holding it until an operator raised a budget that already has room would be a halt with no cause.
+  Refused calls are not queued and replayed: a queue would hold work against a budget that may never recover,
+  and a replay would run a call its agent has already handled as failed.
 - **Atomic, so it is testable.** No acceptance is checked against one old value and one new one,
   so two hosts given the same change at the same point accept the same requests.
 - **Shares stay fixed.** A subagent's default share was fixed in its snapshot, which is what its grantor approved;
