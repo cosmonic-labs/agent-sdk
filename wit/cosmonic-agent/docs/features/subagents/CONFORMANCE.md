@@ -126,8 +126,12 @@ If `list-offers` fails at once, it tells the model why.
 ### 2.9 Every root is finite
 
 Every root session has a token budget over its whole tree (the root's own calls included)
-and an active-time budget (time during which any run in the tree is in progress).
-An operator may raise them, never remove them.
+and an active-time budget.
+Active time is time during which at least one run in the tree is in progress.
+It is counted once however many runs overlap,
+and a run waiting as `blocked(admission)` is not in progress for this purpose (7.2).
+An operator may raise or lower them (10.13), never remove them.
+A root granted no model alias has a token budget of zero, which is still a budget (2.10).
 Section 2.10 says how the operator sets them.
 
 ### 2.10 Setting a root's budget
@@ -141,15 +145,15 @@ Bind configuration is a flat map of string keys to string values,
 so each key is the `spawn-budget` field name behind the prefix `root-budget-`,
 which keeps it apart from the keys of any other binding.
 
-| Key | Value | What it bounds | Unset |
-| --- | --- | --- | --- |
-| `root-budget-max-total-tokens` | count, at most 2^64 - 1 | Prompt plus completion tokens across the whole tree, the root's own calls included (10.1, 10.3) | See "Unset" below |
-| `root-budget-max-duration` | duration | Active time: time during which any run in the tree is in progress. Spent, it halts the tree until it is raised (10.1); it never ends the root | The operator's default (10.9) |
-| `root-budget-max-runs` | count, at most 2^32 - 1 | Runs accepted in the root's own session, whoever starts them | No limit |
-| `root-budget-max-steps-per-run` | count, at most 2^32 - 1 | Model calls in any one run of the root's own session | No limit |
-| `root-budget-max-spawns` | count, at most 2^32 - 1 | Subagents spawned in the whole tree | The operator's default (10.9) |
-| `root-budget-max-concurrent-runs` | count, at most 2^32 - 1 | Runs in progress at once in the whole tree, the root's own included | The operator's default (10.9) |
-| `root-budget-max-live-subagents` | count, at most 2^32 - 1 | Subagents not yet ended in the whole tree | The operator's default (10.9) |
+| Key | Value | What it bounds |
+| --- | --- | --- |
+| `root-budget-max-total-tokens` | count, 1 to 2^64 - 1 | Prompt plus completion tokens across the whole tree, the root's own calls included (10.1, 10.3) |
+| `root-budget-max-duration` | duration | Active time (2.9). Spent, it halts the tree until it is raised (10.1); it never ends the root |
+| `root-budget-max-runs` | count, 1 to 2^32 - 1 | Runs accepted in the root's own session, whoever starts them |
+| `root-budget-max-steps-per-run` | count, 1 to 2^32 - 1 | Model calls in any one run of the root's own session |
+| `root-budget-max-spawns` | count, 0 to 2^32 - 1 | Subagents spawned in the whole tree; `0` means the root may not spawn |
+| `root-budget-max-concurrent-runs` | count, 1 to 2^32 - 1 | Runs accepted and not yet ended in the whole tree, the root's own included |
+| `root-budget-max-live-subagents` | count, 0 to 2^32 - 1 | Subagents not yet ended in the whole tree; `0` means the root may not spawn |
 
 Tokens, spawns, concurrent runs, and live subagents are totals over the whole tree.
 Runs and steps per run cover the root's own session only:
@@ -157,27 +161,49 @@ each subagent's own `spawn-budget` covers its runs and steps.
 When `max-runs` is spent, the host accepts no further run in the root's session until it is raised.
 The host keeps the `max-steps` of every run it drives in the root's session within `max-steps-per-run`,
 as 10.4 requires for a subagent.
-The three tree-wide limits are the ones `over-limit` reports (10.6, 10.11).
+Each key accepts `0` exactly where `spawn-budget` accepts it for the same field (10.12).
 
 **Value formats.** Each value has exactly one spelling.
 
-- A **count** is a base-ten whole number greater than zero, written in ASCII digits with no leading zero: `[1-9][0-9]*`.
+- A **count** is a base-ten whole number in ASCII digits with no leading zero: `0|[1-9][0-9]*`.
   It has no sign, separator, exponent, fraction, unit, or multiplier suffix, and no surrounding whitespace.
-  `2000000` is a count; `2_000_000`, `2e6`, `2M`, `+5`, `05`, and `0` are not.
-- A **duration** is a count followed by exactly one unit letter: `s` for seconds, `m` for minutes of 60 seconds, or `h` for hours of 60 minutes: `[1-9][0-9]*[smh]`.
+  `2000000` is a count; `2_000_000`, `2e6`, `2M`, `+5`, `05`, and `00` are not.
+- A **duration** is a count greater than zero followed by exactly one unit letter:
+  `s` for seconds, `m` for minutes of 60 seconds, or `h` for hours of 60 minutes: `[1-9][0-9]*[smh]`.
   It must fit the WIT `duration` (a `u64` of nanoseconds).
-  `90s`, `45m`, and `24h` are durations; `86400`, `1h30m`, `1.5h`, `1d`, `24H`, `PT24H`, and `24 h` are not.
+  `90s`, `45m`, and `24h` are durations; `86400`, `1h30m`, `1.5h`, `1d`, `24H`, `PT24H`, `24 h`, and `0s` are not.
   A bare number is never a duration, because nothing says what unit it counts.
+
+**Defaults and maximums.** The operator may set, for the host, a default and a maximum for each item,
+by whatever means the host provides and in the same value formats.
+A binding's key may set any value up to and including the maximum, and a default is no greater than the maximum.
+For each item the host takes, in order:
+
+1. the binding's value;
+2. the operator's default for the host;
+3. for `max-duration`, `max-spawns`, `max-concurrent-runs`, and `max-live-subagents`, the implementer's own default (10.9 recommends values);
+   for `max-runs` and `max-steps-per-run`, no limit;
+   for `max-total-tokens`, nothing: see the next paragraph.
+
+**Tokens must be set.** A root granted a model alias is refused
+when neither its binding nor the operator's default supplies `max-total-tokens`.
+No implementer default stands in: tokens are spend, and the host never chooses an amount of spend for the operator.
+A root granted no model alias is the one exemption.
+When neither supplies a value its token budget is zero:
+it may make no model call, and neither may anything below it, because a subagent's model is one its parent was granted.
+That satisfies 2.9, since zero is a budget, finite and the tightest there is,
+and the broker enforces it as it does any other by refusing a call no budget on its path can cover (10.3).
+Its lineage reports zero tokens remaining, and no session is halted on that account, since nothing was spent.
 
 **Validation.** The host resolves and checks the whole budget before the root runs:
 before any of its components is instantiated and before any model call is made for it.
 It refuses the root, naming the key and the reason to whoever deployed it, when:
 
-- a value does not match its format or is greater than its field holds;
+- a value does not match its format, or is outside the range the table gives;
 - a key begins with `root-budget-` and is not in the table;
 - a key is given more than once with different values;
-- a value is greater than a maximum the operator set for the host; or
-- an item that must be set is unset.
+- a value is greater than the operator's maximum for the host; or
+- `max-total-tokens` must be set and is not.
 
 The host never ignores a key it could not read, never substitutes a default for a malformed value,
 and never lowers a value to fit a maximum.
@@ -187,19 +213,6 @@ never from anything a component supplies: a spawn request, an `interface-grant`'
 A spawn request that carries a `root-budget-` key in a grant's config values is `invalid`.
 A subagent's budget is its `spawn-budget` and nothing else.
 
-**Unset.** For each item the host takes the binding's value;
-without one, a default the operator set for the host;
-without that either, the "Unset" column above.
-The operator sets host-wide defaults and maximums by whatever means the host provides, in the same value formats.
-These documents fix no numeric token budget.
-A root granted a model alias whose `max-total-tokens` is unset, with no operator default for it, is refused:
-tokens are spend, and the host never chooses an amount of spend for the operator.
-This rule is a recommendation, pending a decision ([RATIONALE 6.4](RATIONALE.md#64-an-unset-root-token-budget));
-whatever is decided, a host never runs such a root with no token budget (2.9).
-A root granted no model alias needs no token budget, since nothing in its tree can make a model call:
-a subagent's model is one its parent was granted.
-Its lineage reports zero tokens remaining, and no session is halted on that account.
-
 **Model bindings.** A model binding's own caps are separate limits and never stand in for the root's budget.
 A cap on what one call generates (`max-tokens`) bounds that call, and sets the output the broker reserves for it (10.3).
 A cap on what one model or one binding may spend bounds that model or binding.
@@ -207,16 +220,14 @@ A model call is made only when every one of them and every budget on its path al
 The host never derives a root's `max-total-tokens` from a model binding,
 and tokens count the same against the root's budget whichever model alias spent them.
 
-**Changing it.** The operator may raise or lower a live root's budget, never remove it (2.9).
-A new value is checked like the first, and a malformed one is refused and leaves the old value standing.
-Spend so far stays counted: raising a spent budget lifts `halted(exhausted)` below it (10.1),
-and lowering one below what is already spent leaves it spent.
+**Changing it.** The operator may raise or lower a live root's budget, never remove it.
+A new value is checked like the first, and one that fails leaves the old value standing.
+Section 10.13 says what a change does to work under way.
 
-**Reading it.** The root reads what is left through `session-tree.get-lineage` (10.5):
-`remaining.tokens` and `remaining.duration` are always set for a root, exact,
+**Reading it.** The root reads what is left through `session-tree.get-lineage` (10.5), as any session does.
+For a root, `remaining.tokens` and `remaining.duration` are always set,
 `remaining.runs` is set only when `max-runs` is, and the ancestor figures repeat the root's own, coarse.
-No interface reports the configured values to a guest;
-the tree-wide limits appear only as `max` in an `over-limit` answer (10.6).
+No interface reports the configured values to a guest, except as `max` in an `over-limit` answer (10.6).
 The host shows the operator each root's resolved budget, and for each item whether the binding or a default supplied it,
 and records it with the root's admission (12.1).
 
@@ -1129,8 +1140,39 @@ a run's `max-steps` never exceeds `max-steps-per-run`.
 
 ### 10.5 Remaining budgets
 
-`session-tree.get-lineage` reports the caller's own limits exactly
-and ancestors' coarsely (rounded down to a power of two tokens or a whole minute, refreshed at most once a minute).
+`session-tree.get-lineage` reports the caller's own figures exactly and its ancestors' coarsely.
+
+**What a figure counts.** Each figure is a limit minus everything held against it, reservations included, and never below zero.
+It is what the caller's subtree could still take, not what it has been billed.
+
+| Figure | Limit | Held against it |
+| --- | --- | --- |
+| `tokens` | `max-total-tokens` | Settled usage, plus every outstanding reservation and every allowance a broker holds (10.3) |
+| `duration` | `max-duration` | A root: active time (2.9). A subagent: time since admission |
+| `runs` | `max-runs` | Runs accepted in the caller's own session |
+| `spawns` | `max-spawns` | Subagents spawned in the caller's subtree, pending and ended ones included |
+| `concurrent-runs` | `max-concurrent-runs` | Runs accepted and not yet ended in the caller's subtree, the caller's own run and runs waiting as `blocked` included |
+| `live-subagents` | `max-live-subagents` | Subagents not yet ended in the caller's subtree, pending ones included |
+
+A spawn or a run holds its place from the moment it is accepted (10.8), and a retry that returns an existing subagent or run holds nothing new.
+
+Tokens, worked through: with a budget of 100, 20 settled, and one call in flight that reserved 50, `tokens` is 30,
+the most another call could reserve.
+When that call settles at 35, `tokens` is 45.
+Had the provider reported no usage, the call is charged its full reservation and `tokens` stays 30.
+Had the broker never sent the call, its reservation is released whole and `tokens` is 80.
+
+**Exact** means computed from the store's state at the read, with no rounding and no delay.
+A figure is a reading, not a reservation: a later spawn, run, or model call may still be refused.
+`tokens`, `duration`, and `runs` are `none` where the caller's own budget sets no limit;
+`spawns`, `concurrent-runs`, and `live-subagents` are always set, since each resolves to a number (10.7, 10.11),
+whether or not the caller holds `spawn`.
+
+**Ancestors.** Each ancestor figure is the smallest such figure among the caller's ancestors, computed the same way and then coarsened:
+tokens and counts rounded down to a power of two (zero stays zero), time rounded down to a whole minute,
+and each refreshed at most once a minute.
+For a caller that is not the root, the count figures leave out the place each tree-wide limit keeps for the root (10.11).
+A figure never says which ancestor it came from.
 A root's ancestor figures repeat its own, coarse.
 Coarse figures narrow what a subtree learns of its siblings' spending without closing it:
 a change in an ancestor's figure still says that something below that ancestor spent.
@@ -1142,7 +1184,10 @@ a change in an ancestor's figure still says that something below that ancestor s
 ### 10.7 `max-spawns`
 
 It limits spawning only.
-Its default is the operator's, computed once when the request is first checked and fixed in the snapshot.
+Unset, it is a quarter of what is left of the tree's total, rounded down:
+the tree's `max-spawns`, less the subagents already spawned in the tree with this one counted, divided by four.
+It is computed once when the request is first checked and fixed in the snapshot.
+A share of zero means the subagent may not spawn (10.12); the spawn that created it still succeeds.
 
 ### 10.8 Reservations
 
@@ -1150,18 +1195,19 @@ Every spawn and run acceptance reserves its place atomically.
 
 ### 10.9 Defaults
 
+These are recommended values, an implementer's and an operator's to change.
+None is a token budget for a root: that has no default, and a root that needs one and has none is refused (2.10).
+
 | Setting | Default |
 | --- | --- |
 | Depth | 3 |
 | Runs in progress per tree (a root's `max-concurrent-runs`, 2.10) | 20 (fail fast, never queue) |
 | Live subagents per tree (a root's `max-live-subagents`) | 50 |
 | Subagents spawned per tree (a root's `max-spawns`) | 500 |
-| A root's `max-total-tokens` when unset | None: a root granted a model alias is refused (2.10) |
-| A root's `max-duration` when unset | 24 hours of active time |
-| A root's `max-runs` and `max-steps-per-run` when unset | No limit |
+| A root's `max-duration` when neither its binding nor the operator sets it (2.10) | 24 hours of active time |
 | Tool components bound per agent workload | 16 |
 | Approval lifetime (pending, undecided) | 24 hours |
-| `max-spawns` when unset | a quarter of what is left of the tree's total |
+| `max-spawns` when unset | a quarter of what is left of the tree's total, rounded down (10.7) |
 | Pending approvals | 3 per caller, 3 per subagent subtree, 5 per tree |
 | Refusal cooldown | 1 hour |
 | Offered functions | 32 hosted frontier models, 20 unknown, 10 local models up to about 14B parameters |
@@ -1182,7 +1228,7 @@ Every spawn and run acceptance reserves its place atomically.
 | Rollouts (6.4) | 10 per hour per session |
 | Schema validation (7.21) | 100 ms of work per outcome |
 | A subagent's `max-runs` and `max-duration` when unset | 100 runs; 24 hours |
-| A subagent subtree's `max-concurrent-runs` and `max-live-subagents` when unset (10.11) | half of the tree's |
+| A subagent subtree's `max-concurrent-runs` and `max-live-subagents` when unset (10.11) | half of the tree's, rounded down |
 
 ### 10.10 `max-runs`
 
@@ -1197,12 +1243,69 @@ and `send` to it answers `halted` until its budget is raised.
 
 ### 10.11 Shares of tree-wide limits
 
-Runs in progress and live subagents are limited across the tree (10.9),
+Runs in progress, live subagents, and subagents spawned are limited across the tree
+by the root's `max-concurrent-runs`, `max-live-subagents`, and `max-spawns` (2.10),
 so one subtree could otherwise take every place.
-Each subagent's `spawn-budget` carries `max-concurrent-runs` and `max-live-subagents` for its subtree;
-unset, each defaults to half of what the tree allows.
-Every tree-wide limit keeps one place for the root's own runs and subagents.
+
+**The root's place.** Each of the three keeps one place for the root.
+Of a limit L, runs in sessions other than the root hold at most L - 1 places,
+and subagents spawned by sessions other than the root hold at most L - 1.
+A request that would take the last place for anyone but the root answers `over-limit`.
+
+**Default shares.** Each subagent's `spawn-budget` carries `max-concurrent-runs` and `max-live-subagents` for its subtree.
+Unset, each is half of the tree's limit, rounded down,
+computed once when the request is first checked and fixed in the snapshot, as `max-spawns` is (10.7).
+Half of L rounded down is never more than L - 1, so a default share never reaches the root's place.
+A share is a ceiling, not a reservation: every limit on a session's path applies, and the tightest refuses.
+
+**Small limits.** With a tree limit of 1, a default share is zero and no place is left below the root:
+
+- `max-concurrent-runs` of 1 lets the root's own run proceed and no subagent's.
+  A root that delegates needs at least 2.
+- `max-live-subagents` of 1 lets the root hold one live subagent, which may hold none of its own.
+
+**A zero share.** A `max-live-subagents` or `max-spawns` share of zero means the subagent may not spawn (10.12).
+A `max-concurrent-runs` share that resolves to zero by default refuses the spawn, `over-limit` with `concurrent-runs` and the tree's `max`,
+because the subagent could never take a run; written as `0` in the request it is `invalid` (10.12).
+
 Retention of ended subagents in listings (7.8) is counted per caller, not per tree.
+
+### 10.12 Zero
+
+The same rule holds for a `spawn-budget` in a spawn request and for a root's budget (2.10).
+
+| Field | `0` |
+| --- | --- |
+| `max-spawns`, `max-live-subagents` | Accepted. The session may not spawn: `spawn` answers `over-limit` with `total-subagents` or `live-subagents` and `max` 0 |
+| `max-runs`, `max-steps-per-run`, `max-total-tokens`, `max-duration`, `max-concurrent-runs` | Refused: the session could never take a run or make a model call. `invalid` in a spawn request; a refused root in a binding |
+
+A zero token budget arises only by the exemption for a root granted no model alias (2.10), never from a written `0`.
+
+### 10.13 Changing a live budget
+
+A change to a root's budget (2.10) takes effect in one atomic step at the store:
+every reservation and acceptance decided after it is checked against the new values, and none against a mixture of old and new.
+
+**Lowering stops nothing.** What was accepted or reserved before the change stands.
+No run is cancelled, no subagent is ended, no reservation is revoked, and no model call in flight is refused.
+Only what is asked for afterwards meets the new value:
+
+| Item | Under way when lowered | Afterwards |
+| --- | --- | --- |
+| `max-total-tokens` | Outstanding reservations settle as usual (10.3), so accounted spend may pass the new value by at most what was reserved before the change | Once settled usage plus reservations reaches the new value the budget is spent, as in 10.1: further model calls below are refused, and `remaining.tokens` is 0 |
+| `max-duration` | Active time so far stays counted | Once it reaches the new value the budget is spent, as in 10.1 |
+| `max-concurrent-runs` | Runs accepted and not yet ended go on | No run is accepted while as many or more are in progress; the remaining figure is 0 |
+| `max-live-subagents` | Subagents not yet ended stay | No spawn is accepted while as many or more are live |
+| `max-spawns`, `max-runs` | The count so far stands | Nothing more is accepted once the count reaches the new value |
+| `max-steps-per-run` | A run in progress keeps the limit it was accepted with | Runs accepted afterwards take the new value |
+
+**Shares are not recomputed.** A share fixed in a subagent's snapshot (10.7, 10.11) keeps its number when the tree's limit is raised or lowered.
+A lowered tree limit still binds below at once, because every limit on a session's path applies.
+
+**Recovery.** Acceptances resume, with no restart, as soon as counts fall below the limit because work ended,
+or the operator raises it.
+Raising a spent token or time budget lifts `halted(exhausted)` below it (10.1), and spend so far stays counted.
+To stop work under way, stop it (section 9); a budget change never does.
 
 ## 11. `session-tree`
 
@@ -1424,19 +1527,62 @@ Have its harness instead end the run with `run-error.output-rejected`: the run f
 Deploy a root granted a model alias with no `root-budget-max-total-tokens` on a host with no operator default for it:
 the root is refused before any of its components runs, and the refusal names the key.
 Add a model binding with `max-tokens` set: it is still refused.
+Set an operator default for tokens and deploy the same root: it runs with that budget.
+Deploy a root granted no model alias with no token budget: it runs, and `get-lineage` reports zero tokens remaining.
 Set `root-budget-max-total-tokens` to each of `2e6`, `2_000_000`, `2M`, `0`, `-1`, `+5`, `05`, ` 5`, and `18446744073709551616`,
-and `root-budget-max-duration` to each of `86400`, `1h30m`, `1.5h`, `1d`, `24H`, `PT24H`, and `24 h`:
+and `root-budget-max-duration` to each of `86400`, `1h30m`, `1.5h`, `1d`, `24H`, `PT24H`, `24 h`, and `0s`:
 each is refused, naming the key, and none runs with a default instead.
+Set `root-budget-max-runs`, `root-budget-max-steps-per-run`, or `root-budget-max-concurrent-runs` to `0`: refused.
+Set `root-budget-max-spawns` to `0`: the root runs, and its first `spawn` answers `over-limit` with `total-subagents` and `max` 0.
+Send a spawn request with `max-spawns` 0: the subagent is admitted and cannot spawn; with `max-runs` 0: `invalid`.
 Set `root-budget-max-token`: refused as an unknown key.
-Set a value above the operator's maximum: refused, not lowered.
+Set a value equal to the operator's maximum: accepted. One above it: refused, not lowered.
 Set `root-budget-max-total-tokens` to N: before any spend the root's `get-lineage` reports exactly N tokens remaining,
 and calls by the root and by a subagent on a different model alias together are refused once N cannot cover the next reservation.
-Set `root-budget-max-duration` to `2m`: model calls below the root are refused after two minutes in which some run in the tree was in progress,
-and time with no run in progress counts nothing.
 Set `root-budget-max-spawns` to `2`: the third spawn in the tree answers `over-limit` with `total-subagents` and `max` 2.
 Send a spawn request whose grant config values carry `root-budget-max-total-tokens`: `invalid`, and the root's budget is unchanged.
-Raise a spent token budget: sessions that were `halted(exhausted(max-total-tokens))` take runs again, and earlier spend still counts.
 Deploy one manifest that sets all seven keys on two conforming hosts: both resolve the same budget.
+
+### 13.26 Active time
+
+With `root-budget-max-duration` of `2m`, run two subagents whose one-minute runs overlap entirely: one minute is consumed, not two.
+Leave the tree with no run in progress for an hour: nothing is consumed.
+Spawn a subagent that waits on a grantor, with its first run `blocked(admission)` and no other run in progress, for ten minutes: nothing is consumed.
+After two minutes in which some run was in progress, model calls below the root are refused and subagents are `halted(exhausted(max-duration))`.
+
+### 13.27 Remaining figures
+
+With a token budget of 100, 20 settled, and a call in flight that reserved 50: the root's `remaining.tokens` is 30.
+Settle that call at 35: 45. Instead have the provider report no usage: 30. Instead have the broker never send it: 80.
+With `max-spawns` 10, spawn three subagents, one still pending, and end one: `remaining.spawns` is 7.
+With `max-concurrent-runs` 4, the root reads its lineage from inside a run while one subagent run is in progress and another waits `blocked(admission)`:
+`remaining.concurrent-runs` is 1.
+With `max-live-subagents` 5 and two subagents not yet ended, one of them pending: `remaining.live-subagents` is 3.
+A subagent's lineage reports its own three figures exactly and the ancestor figures as powers of two or zero,
+unchanged for a minute while a sibling spawns and runs.
+A retry of an accepted spawn changes no figure.
+
+### 13.28 Lowering a live budget
+
+With 60 tokens settled and a call in flight that reserved 30, lower `max-total-tokens` from 200 to 50:
+the call in flight completes and is charged, no run is cancelled, the next model call below the root is refused,
+and `remaining.tokens` is 0.
+Raise it to 300: calls are served again, and `remaining.tokens` counts the earlier spend.
+With three runs in progress, lower `max-concurrent-runs` from 4 to 2: all three go on,
+and a new run answers `over-limit` with `max` 2 for as long as two or more are in progress.
+With three live subagents, lower `max-live-subagents` to 1: none is ended, and a spawn answers `over-limit` until none is live.
+With a root run that has made five model calls, lower `max-steps-per-run` to 2: that run keeps its earlier limit, and the next run takes 2.
+Change two items at once while spawns are being accepted: every acceptance sees both old values or both new ones.
+Submit a malformed new value: it is refused, and the old budget stays in force.
+
+### 13.29 Small limits
+
+With `root-budget-max-concurrent-runs` of `1`: the root's run proceeds, and a spawn with an unset `max-concurrent-runs` answers `over-limit` with `concurrent-runs` and `max` 1.
+With `2` or `3`: a subagent's default share is 1. With `20`: 10.
+With `root-budget-max-live-subagents` of `1`: the root spawns one subagent, and that subagent's own spawn answers `over-limit` with `live-subagents`.
+With `root-budget-max-spawns` of `6`: the first subagent's default `max-spawns` is 1 (five left, quartered, rounded down),
+and with `3` it is 0 and that subagent may not spawn.
+Have sessions below the root fill every place they can under each tree-wide limit: the root can still start a run and spawn a subagent.
 
 ## 14. Notes on particular runtimes (not normative)
 

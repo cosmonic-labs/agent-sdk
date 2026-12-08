@@ -271,16 +271,21 @@ What happens:
 
 - Tokens, spawns, concurrent runs, and live subagents are totals over the whole tree, the root's own share included.
   `root-budget-max-runs` and `root-budget-max-steps-per-run` cover the root's own session.
-- `root-budget-max-duration` counts active time, the time during which any run in the tree is in progress.
+- `root-budget-max-duration` counts active time: time during which at least one run in the tree is in progress,
+  counted once however many overlap, and not while a subagent waits to be admitted.
   When it or the token budget is spent, the tree is halted until the operator raises it; nothing is ended.
 - A count is plain digits (`2000000`, never `2M` or `2e6`).
   A duration is a count and one unit, `s`, `m`, or `h` (`8h`, never `28800` or `7h30m`).
-- A value the host cannot read, or a `root-budget-` key it does not know, refuses the root before it runs.
-  Nothing is ignored, defaulted, or lowered to fit.
+- `0` is accepted for `root-budget-max-spawns` and `root-budget-max-live-subagents`, where it means the root may not spawn,
+  and refused for the others.
+- A value the host cannot read, a `root-budget-` key it does not know, or a value above the operator's maximum for the host
+  refuses the root before it runs. Nothing is ignored, defaulted, or lowered to fit.
 - A model binding's `max-tokens` bounds one call. It is never the tree's budget, and both apply.
 - A root that can call a model needs a token budget, from its binding or from a default the operator set for the host.
-  Without one it is refused (a recommendation, pending a decision).
-- The agent reads what is left with `session-tree.get-lineage`. It can never set or raise its own budget.
+  Without one it is refused. The other items fall back to defaults.
+- Lowering a budget on a live tree stops nothing: work under way finishes, and only new requests meet the new value.
+- The agent reads what is left with `session-tree.get-lineage`: tokens, time, runs, spawns, runs in progress, and live subagents.
+  It can never set or raise its own budget.
 
 CONFORMANCE 2.10 has the full table, formats, and rules.
 
