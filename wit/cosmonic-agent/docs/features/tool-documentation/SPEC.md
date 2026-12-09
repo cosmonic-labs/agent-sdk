@@ -29,12 +29,25 @@ so a tool documented this way yields the same tool definitions as one documented
 
 ### 1.4 Read statically, or call once
 
-The provider the recipe generates is constant data, so a host that recognizes its shape reads the bytes without running anything.
-That matters before approval: a preview can show what a tool says about itself while nothing of the tool has run.
-Any other provider is a guest function like any other, and calling it instantiates the whole composed tool,
-so a call happens once, at bind, after approval, with the tool's grants and the host's usual limits.
+A host needs a tool's descriptions to show a person before approval, and it should not run the tool's code to get them.
+So the provider the script generates has one closed shape (conformance section 4) under which nothing runs at instantiation
+and nothing can write the memory that holds the package, so a static read returns exactly what a call would.
+The shape is a whitelist, not a list of things to avoid: an earlier, looser rule admitted a start function that rewrote the header,
+a second exported function that could do the same, and a segment larger than the memory, each of which made a static read and a call disagree.
+The script in [`.github/scripts/wit/`](../../../../../.github/scripts/wit/tool-documentation.mjs) writes the shape and recognizes it, and its tests hold those three providers as negative vectors.
 
-### 1.5 In `cosmonic:agent`, excluded from discovery
+Any other provider is a guest function like any other. Calling it instantiates the whole composed tool,
+so a call waits until the host may instantiate the component, and runs with the tool's grants and the host's usual limits.
+
+### 1.5 Approval binds the definitions
+
+Being allowed to instantiate a component is not approval of what its docs say.
+A host freezes the docs it accepted, computes a digest over the tool definitions they produce, and binds that digest to an approval before a model sees any tool.
+Docs that arrive by a call after the component may be instantiated are adopted only when they produce the approved digest,
+so publisher text nobody approved never reaches a model, and a provider that answers differently on another instance or another host is caught.
+The artifact digest says which bytes were admitted; the definition digest says which descriptions were adopted.
+
+### 1.6 In `cosmonic:agent`, excluded from discovery
 
 Every exported interface outside `wasi:*` and `cosmonic:agent` is a tool interface, so the export cannot live in the tool's own package without becoming a tool.
 In `cosmonic:agent`, it is left out of discovery by the rule hosts already follow, and one interface serves every tool.
@@ -46,12 +59,16 @@ In `cosmonic:agent`, it is left out of discovery by the rule hosts already follo
 Every other function in this package is `async`. `wit-package` is not, on purpose.
 It returns constant data and has nothing to wait for.
 A synchronous lift keeps the generated provider to one core function whose body is `i32.const 0`,
-which is what makes the static read possible, and lets a host call it without the async calling convention.
+and lets a host call it without the async calling convention.
+It is also what makes a safe static rule possible: an asynchronous lift returns its result through `task.return`,
+so its core function cannot be a single constant, and a host could not tell what it returns without running it.
 
 ### 2.2 No error type
 
 The function returns `list<u8>`, not a `result`. Constant data has no failure to report.
-A trap, a timeout, or bytes that fail validation all mean the same thing to a host: no docs.
+A host tells failures apart by cause instead (conformance section 3):
+a timeout or a trap during a call is transient and tried again at the next bind,
+while bytes that fail validation are invalid, because they mean the build is broken or was altered, and the component is refused by default.
 
 ### 2.3 A typed tool exports something from `cosmonic:agent`
 
@@ -80,7 +97,7 @@ It is not a drop-in envelope for another package's docs.
 
 ### 3.4 A documentation interface in each tool's own package
 
-It would be a tool interface by the discovery rule (1.5), and every package would define its own copy.
+It would be a tool interface by the discovery rule (1.6), and every package would define its own copy.
 
 ### 3.5 Descriptions as text or JSON
 
@@ -92,8 +109,23 @@ The composed tool's world is the tool's own world plus this export, which WIT ca
 A tool's own world must not include `tool-documentation`, because the tool's code does not serve it.
 `tool-documentation-provider` describes the one component that does.
 
+### 3.7 Leaving the static read out of this version
+
+A host could call the export and never read it statically.
+It was not adopted because a host has to show what a tool says about itself before approval, without running the tool, and the closed shape makes that safe.
+The cost is that the shape is normative, so the generator and a recognizer ship here with test vectors instead of being left to each tool and host.
+
+### 3.8 Matching each version on its own
+
+A component could export `tool-documentation` at two versions to serve old and new hosts.
+Then a host that implements both would have to choose, and two hosts could adopt different docs for one component.
+More than one export is invalid instead, and a host keeps recognizing earlier versions whose interface is unchanged.
+
 ## 4. Still open
 
-- **More than one package.** A binary WIT package documents one package. A component that exports tool interfaces from two packages cannot be documented this way in this version.
-- **Missing or invalid docs.** Whether a host offers the tools undocumented or refuses the component is its policy today. A later version may specify it.
+- **More than one package.** A binary WIT package documents one package, so in 0.4.7 a tool whose interfaces come from two packages fails validation.
+  A plural `wit-packages: func() -> list<list<u8>>` could return one standard package binary each,
+  with unique decoded package identities, duplicates and conflicts rejected, a bound on the package count and on the total bytes,
+  and every tool export covered or none adopted. Packages are never concatenated, and none is picked because it happens to match first.
+  It changes the return layout, and with it the static shape, so it has to be settled before this interface is stable.
 - **Stability.** It stays unstable until more than one host reads it.
