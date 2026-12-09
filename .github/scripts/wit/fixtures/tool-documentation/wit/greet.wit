@@ -1,5 +1,17 @@
 package local:demo@0.1.0;
 
+/// What time it is, to the tool.
+interface clock {
+    /// Nanoseconds since some fixed point.
+    now: func() -> u64;
+}
+
+/// A resource the tool imports and never uses.
+interface handle {
+    /// An opaque handle.
+    resource handle;
+}
+
 /// A tool small enough to read whole.
 interface greet {
     /// Says hello, as a number.
@@ -7,5 +19,7 @@ interface greet {
 }
 
 world tool {
+    import clock;
+    import handle;
     export greet;
 }
