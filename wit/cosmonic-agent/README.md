@@ -204,8 +204,8 @@ See [docs/features/agent-communication](docs/features/agent-communication/README
 which needs no other feature) let a long tool call say how it is going, for a
 person to see. A typed tool imports `tool-reporting` and calls `report` while
 its own function is still running, so its signatures do not change. An agent
-imports `tool-progress` beside `tools` and calls `watch-progress` with a call's
-id. `tools.call` stays the only way to run and to cancel a call, and `tools`
+imports `tool-progress` beside `tools`, starts a call, then calls
+`watch-progress` with its id; the watch follows that one attempt. `tools.call` stays the only way to run and to cancel a call, and `tools`
 itself is unchanged. Each frame is a snapshot holding a short message, a
 count, or both, and a host may drop or merge frames. The stream ends before the call's result
 resolves. Progress is untrusted text the tool wrote: it is shown only as plain
