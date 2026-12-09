@@ -66,7 +66,7 @@ record tool-progress-count { done: f64, total: option<f64>, unit: option<string>
 ```
 
 A message and a count travel in one frame, so dropping or merging frames never separates a message from the count it describes.
-An earlier sketch split them into `status` and `advanced` cases, which a host could merge apart.
+An earlier sketch split them into `status` and `advanced` cases, which a host could keep one of and drop the other.
 The numbers are `f64` because MCP allows fractional progress, so a bridge maps them without scaling.
 `unit` is ours; an MCP bridge sends none.
 `other(string)` follows the package's catch-all convention: a frame of a kind this version does not name, which a receiver ignores.
@@ -74,20 +74,20 @@ The numbers are `f64` because MCP allows fractional progress, so a bridge maps t
 ### 1.6 Snapshots, so anything may be dropped
 
 Each `report` replaces the whole display for its attempt: a field that is `none` clears what it showed, and a report with neither field clears the display.
-Whoever drops or merges frames picks whole reports and never combines fields from different ones, so an old count is never paired with a new message.
+Whoever drops or replaces frames keeps whole reports and never combines fields from different ones, so an old count is never paired with a new message.
 An `other` frame never replaces a `report`, so a frame a receiver must ignore cannot evict one it could show.
 Counts compare with the last accepted count in the attempt, however many count-free reports came between.
 That rule makes every bound safe:
-a host holds at most one unread frame per stream, may drop or merge any frame, and never has to choose between stalling the tool and corrupting the display.
-The implementer keeps the latest accepted frame for each live attempt and gives it to a new watcher first, so a watch started after the tool's first report still shows it.
+a host holds at most one unread frame per stream, may drop or replace any frame, and never has to choose between stalling the tool and corrupting the display.
+The implementer keeps the latest accepted `report` for each live attempt, never an `other` frame, and gives it to a new watcher first, so a watch started after the tool's first report still shows it.
 It keeps no history, and nothing after the attempt ends.
-It is also why there is no `partial` output case: partial output is a sequence of deltas, which cannot be dropped or merged without corrupting it,
+It is also why there is no `partial` output case: partial output is a sequence of deltas, which cannot be dropped or replaced without corrupting it,
 and it would be a second output channel with none of `tool-response`'s rules (no cap, no truncation note, no `is-error`, no journal entry).
 Text the model reads arrives once, in the result.
 
 ### 1.7 Bounds are behavior in the WIT and numbers in conformance
 
-The WIT states what always holds: snapshot semantics, that a host may drop or merge frames,
+The WIT states what always holds: snapshot semantics, that a host may drop or replace frames,
 that progress never stalls the tool, never moves a timer a host enforces, and that messages are one short line.
 The numbers (message length, frame rate, open streams, the grace for an id with no attempt, and how long ended attempts are remembered)
 are host policy, with defaults in [CONFORMANCE.md section 7](CONFORMANCE.md#7-bounds).
@@ -122,21 +122,25 @@ These rules narrow what a misleading message can do. They do not make it safe to
 ### 1.11 Binding a watch to one attempt
 
 An id alone does not say which attempt a watch means, because a retry reuses it.
-So a watch binds, within the caller's own scope (its binding, its authenticated caller or session, and the id), to the most recent attempt:
-a live one, including one waiting for approval or dispatch, which it follows; one that ended within a remembered window, which ends the watch at once;
-or none yet, for which the watch waits a short grace period. A bound stream never moves to another attempt.
+The caller's scope is its provider binding and its authenticated caller or session, and attempts are keyed by (scope, id, generation).
+Within its scope, a watch binds to the most recent attempt with the id:
+a live one, including one waiting for approval or dispatch, which it follows; one that ended and is still remembered, which ends the watch at once;
+or none, for which the watch waits a short grace period. A bound stream never moves to another attempt.
+Ended attempts are remembered for a bounded time and number per scope, oldest forgotten first, and a forgotten one counts as none,
+so watching before a call is tolerated except across a reused id.
 The recommended order is to start `tools.call`, then watch without awaiting the call in between. A guest's import call reaches the implementer when it is made,
 so that order is deterministic, and the grace period only covers a watch started just before its call.
 `watch-progress` returns its stream at once and waits on the stream, so a caller that awaits the watch first still makes its call in time.
-Callers make attempts that reuse an id one after another; concurrent reuse is ambiguous, so an unbound watch ends empty rather than guess.
+Callers make attempts that reuse an id one after another; concurrent reuse is ambiguous until every such attempt has ended, so an unbound watch ends empty rather than guess.
 Only the caller that made an attempt may watch it, so knowing an id grants nothing.
 
 ### 1.12 Attribution needs evidence
 
-A host forwards a report only with evidence that it comes from one particular live attempt: the runtime's identity for the calling task, or an instance that serves only that attempt.
+A host forwards a report only with evidence that it comes from one particular live attempt: the runtime's identity for the calling task, or an instance that serves no other attempt in its lifetime.
 "The only call running" is not evidence, because a report a finished call left behind can arrive while the same instance serves the next one.
 Dropping an unattributable report is always safe, since wrong attribution is the only harmful outcome, so this does not require any one runtime mechanism.
-A host that cannot tell an instance's calls apart runs a reporting tool one call per instance, or its calls show no progress.
+A host that cannot tell an instance's calls apart gives each call of a reporting tool a fresh instance that serves no other call, or its calls show no progress.
+Reusing an instance for a later call without task identity is not enough, for the same reason.
 
 ### 1.13 Hosts serve the import, even as a no-op
 
