@@ -120,14 +120,16 @@ and a new release with the same pin, signature, and admission updates as any oth
 [CONFORMANCE.md](CONFORMANCE.md) is the contract. In short:
 
 - **Find one export.** `cosmonic:agent/tool-documentation@<version>`, for a version you implement, whose type is an instance with only `wit-package: func() -> list<u8>`.
-  More than one such export, at any versions, is invalid. A version you do not implement counts as absent.
+  More than one such export, at any versions, is invalid, and so is one with no version. A version you do not implement counts as absent.
 - **Read statically only the exact shape.** The [section 4](CONFORMANCE.md#4-reading-statically) shape is closed: one core module with one function whose body is `i32.const 0`, one memory that holds one segment, no start function, and the fixed sections the recipe writes, reached along the one chain `wac` writes.
   Under that shape a static read returns exactly what a call would, and runs no guest code, so you can show a tool's descriptions before anyone approves it.
   Check the shape at admission if you hold the bytes then. Any other shape you do not read statically.
 - **Or call it once you may instantiate the component.** With the tool's own grants and your usual deadline, memory limit, and cancellation.
   A timeout or a trap means no docs for this bind; try again at the next one and cache nothing.
+  Surface every trap to the person or operator, and treat the docs as invalid once a digest has trapped at three binds in a row.
 - **Bound everything.** Accept packages up to your bound, between 256 KiB and 1 MiB, and check the length before copying where your runtime allows it.
-  Bound the parsing work as well: depth, counts, decoded metadata, and schema expansion.
+  Bound the static read's walk too: the component's size before reading it, sections, counts, names, and bytes held.
+  Running out of a walk budget only means you do not read statically. Running out while decoding or matching the docs makes them invalid.
 - **Validate before use.** Every exported tool interface must be in the package under the same name, and every exported function must match in kind, parameters, and result, all the way down.
   Any mismatch makes the docs invalid: refuse the component by default, and never adopt part of the docs or switch to another source.
 - **Approve the definitions, not just the component.** Freeze the accepted docs, compute the tool-definition digest over the names, descriptions, and schemas, and bind it to an approval before a model sees any tool.
