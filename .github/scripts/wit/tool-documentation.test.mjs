@@ -21,7 +21,7 @@ const GOLDEN_ABC = [
   "03000000616263020401000000060c0100020100066d656d6f7279070702707d40000000",
   "0609010000010003676574080801000000010300010512010101000b7769742d7061636b",
   "61676501000b2d010027636f736d6f6e69633a6167656e742f746f6f6c2d646f63756d65",
-  "6e746174696f6e40302e342e36050000",
+  "6e746174696f6e40302e342e37050000",
 ].join("");
 
 const provider = (parts = moduleParts(PACKAGE), opts) => buildProvider(buildModule(parts), opts);
@@ -208,7 +208,7 @@ test("each provider check has a vector that trips it", () => {
     [provider(base, { sections: { export: vec([cat([0x00], str(EXPORT_NAME), [0x01, 0x00, 0x00])]) } }), /instance 0 without a type/],
     [provider(base, { sections: { export: vec([cat([0x00], str(EXPORT_NAME), [0x05, 0x00, 0x01, 0x05, 0x00])]) } }), /instance 0 without a type/],
     [provider(base, { sections: { export: cat(exportSection(EXPORT_NAME), [0x00]) } }), /trailing bytes in the export section/],
-    [provider(base, { exportName: "cosmonic:agent/tools@0.4.6" }), /provider exports/],
+    [provider(base, { exportName: "cosmonic:agent/tools@0.4.7" }), /provider exports/],
     [provider(base, { sections: { export: vec([cat([0x00], u32(2), [0xc3, 0x28], [0x05, 0x00, 0x00])]) } }), /not valid UTF-8/],
     [provider({ ...base, data: segment(Buffer.alloc(4)) }), /shorter than its 8-byte header/],
     [provider({ ...base, data: segment(header(4, 4, 12)) }), /points into the header/],
@@ -252,7 +252,7 @@ test("the walk counts every kind of import, instance, alias, and export", () => 
 // One vector per check on the way from the export to the provider.
 test("each check on the export and its chain has a vector that trips it", () => {
   const p = generateProvider(PACKAGE);
-  const later = `${INTERFACE}@0.4.7`;
+  const later = `${INTERFACE}@0.4.8`;
   const inlineFirst = [[5, vec([cat([0x01], vec([]))])]];
   const importedComponent = [[10, vec([cat([0x00], str("k"), [0x04], u32(0))])]];
   const status = (bytes, expected, pattern) => {
@@ -263,7 +263,7 @@ test("each check on the export and its chain has a vector that trips it", () => 
   status(cat(COMPONENT, section(4, p)), "absent");
   status(compose(p, { extraExports: [cat([0x00], str(later), [0x05], u32(1), [0x00])] }), "invalid", /2 tool-documentation exports/);
   status(compose(p, { name: INTERFACE }), "invalid", /no version/);
-  assert.deepEqual(findDocumentation(compose(p, { name: later })), { status: "unsupported-version", version: "0.4.7" });
+  assert.deepEqual(findDocumentation(compose(p, { name: later })), { status: "unsupported-version", version: "0.4.8" });
   status(compose(p, { sort: [0x01] }), "invalid", /not an instance/);
   status(compose(p, { options: true }), "not-static", /export name has options/);
   status(compose(p, { typed: true }), "not-static", /type ascription/);
