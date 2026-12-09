@@ -1,6 +1,6 @@
 # Tool documentation: specification
 
-The design of `documentation`, and the reason for each decision in it:
+The design of `tool-documentation`, and the reason for each decision in it:
 its shape, where it departs from the WIT design guidance, what was considered and not adopted, and what is still open.
 [README.md](README.md) explains the model and gives the recipe, and [CONFORMANCE.md](CONFORMANCE.md) says what must hold.
 
@@ -16,7 +16,7 @@ Carrying the package inside the component removes all three: the docs are inside
 
 ### 1.2 A composed provider, not a change to the tool
 
-The tool's code does not serve `documentation`. A generated provider does, composed in after the tool is built.
+The tool's code does not serve `tool-documentation`. A generated provider does, composed in after the tool is built.
 The tool's own WIT, its bindings, its source, and its imports stay exactly as they were, and a tool in any language gets docs the same way.
 The provider imports nothing, so composing it in widens no grant.
 The composition uses stock `wac` and `wasm-tools`; no runtime, toolchain, or component model change is needed.
@@ -89,12 +89,11 @@ A host would lose the check that ties each description to a function by its exac
 ### 3.6 A `documented-tool` world
 
 The composed tool's world is the tool's own world plus this export, which WIT cannot express once for every tool.
-A tool's own world must not include `documentation`, because the tool's code does not serve it.
-`documentation-provider` describes the one component that does.
+A tool's own world must not include `tool-documentation`, because the tool's code does not serve it.
+`tool-documentation-provider` describes the one component that does.
 
 ## 4. Still open
 
-- **The name.** `documentation` is the working name. `tool-documentation` would match `tool-discovery`, `tool-loading`, and `tool-types`.
 - **More than one package.** A binary WIT package documents one package. A component that exports tool interfaces from two packages cannot be documented this way in this version.
 - **Missing or invalid docs.** Whether a host offers the tools undocumented or refuses the component is its policy today. A later version may specify it.
 - **Stability.** It stays unstable until more than one host reads it.
