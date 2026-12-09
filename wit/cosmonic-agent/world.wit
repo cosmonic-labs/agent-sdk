@@ -101,11 +101,11 @@ world compact-client {
 }
 
 /// A component that only documents a typed tool: it exports
-/// `documentation` and imports nothing. It is composed into the tool, so
-/// the composed component exports the tool's own interfaces and this one.
-/// A typed tool's own world never includes it: the tool's code does not
-/// serve `documentation`, the composition does.
+/// `tool-documentation` and imports nothing. It is composed into the tool,
+/// so the composed component exports the tool's own interfaces and this
+/// one. A typed tool's own world never includes it: the tool's code does
+/// not serve `tool-documentation`, the composition does.
 @unstable(feature = agent-tool-documentation)
-world documentation-provider {
-    export documentation;
+world tool-documentation-provider {
+    export tool-documentation;
 }

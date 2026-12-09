@@ -5,7 +5,7 @@ A built component keeps the types of what it exports and drops those doc comment
 so until now each typed tool shipped as two artifacts, the component and its WIT package,
 and a host pinned both and matched them up.
 
-The `documentation` interface puts the docs back inside the component.
+The `tool-documentation` interface puts the docs back inside the component.
 A tool author composes a tiny generated provider into the tool. The provider imports nothing
 and returns the tool's binary WIT package, docs included, as constant data.
 The composed tool is still one component in one OCI layer, so the docs share its digest, its signature, and its admission.
@@ -33,7 +33,7 @@ and [CONFORMANCE.md](CONFORMANCE.md) says what a host and a provider must do.
 | Question | Answer |
 | --- | --- |
 | What does the export return? | The binary WIT package that defines the tool's interfaces, with docs: exactly what `wasm-tools component wit <dir> --wasm` writes, the same bytes a tool publishes as its WIT package today. |
-| Who serves it? | A generated provider composed into the tool (the `documentation-provider` world). The tool's own code never does. |
+| Who serves it? | A generated provider composed into the tool (the `tool-documentation-provider` world). The tool's own code never does. |
 | Is it a tool? | No. A host offers no function of any `cosmonic:agent` interface a component exports to a model, this one included. |
 | How does a host get the bytes? | By reading them statically from a provider it recognizes, which runs no guest code, or by calling `wit-package` once when it binds the component. |
 | Can it read them before anyone approves the tool? | Statically, yes. A call instantiates the whole composed tool, so it waits for approval and runs with the tool's own grants. |
@@ -44,7 +44,7 @@ and [CONFORMANCE.md](CONFORMANCE.md) says what a host and a provider must do.
 ## The exception to "typed tools export nothing from `cosmonic:agent`"
 
 A typed tool exports its own interfaces and nothing from `cosmonic:agent`, with this one exception.
-`documentation` is metadata about the tool, not a tool and not a power.
+`tool-documentation` is metadata about the tool, not a tool and not a power.
 A host already leaves `wasi:*` and `cosmonic:agent/*` exports out of tool discovery
 (see [what makes a component a tool](../../../README.md#what-makes-a-component-a-tool)),
 so exporting it adds no tool to what a model sees, and the tool's own interfaces stay exactly as they were.
@@ -81,7 +81,7 @@ print(f"""(component
   (type $bytes (list u8))
   (func $get (result $bytes) (canon lift (core func $i "get") (memory $mem)))
   (instance $docs (export "wit-package" (func $get)))
-  (export "cosmonic:agent/documentation@0.4.7" (instance $docs)))""")
+  (export "cosmonic:agent/tool-documentation@0.4.7" (instance $docs)))""")
 ```
 
 ```sh
@@ -92,7 +92,7 @@ wasm-tools component targets --features agent-tool-documentation \
 ```
 
 `<cosmonic-agent>` is the `cosmonic:agent` 0.4.7 package: a WIT directory with its dependencies, or its binary encoding.
-The last command checks that the provider exports exactly what the `documentation-provider` world says.
+The last command checks that the provider exports exactly what the `tool-documentation-provider` world says.
 
 **3. Compose it into the tool.** Save this as `compose.wac`:
 
@@ -115,7 +115,7 @@ wasm-tools validate --features all dist/tool.documented.wasm
 wasm-tools component wit dist/tool.documented.wasm
 ```
 
-The last command lists the tool's own exports, unchanged, and `export cosmonic:agent/documentation@0.4.7;`.
+The last command lists the tool's own exports, unchanged, and `export cosmonic:agent/tool-documentation@0.4.7;`.
 Its imports are the tool's imports, unchanged: the provider adds none.
 
 **What it costs.** The provider is the package plus about 300 bytes. For a 10 KiB package, the composed tool grows by about 15 KiB.
@@ -126,7 +126,7 @@ and a new release with the same pin, signature, and admission updates as any oth
 
 ## For hosts
 
-**Find it.** Look for an export named `cosmonic:agent/documentation@<version>`, for a version you know.
+**Find it.** Look for an export named `cosmonic:agent/tool-documentation@<version>`, for a version you know.
 It is unstable, so match the exact version.
 
 **Read statically when you can.** The provider the recipe generates is constant data: one data segment at offset 0,
@@ -164,7 +164,7 @@ Nothing here blocks prompt injection.
 | Who | What changes |
 | --- | --- |
 | A tool author | Add steps 2 and 3 to the build. Keep publishing the WIT package beside the component for hosts that have not moved yet. |
-| A host | For a component that exports `documentation`, take its docs from the component and drop that entry's separate WIT package pin. Keep the pin for components that do not export it yet. |
+| A host | For a component that exports `tool-documentation`, take its docs from the component and drop that entry's separate WIT package pin. Keep the pin for components that do not export it yet. |
 | Both | One source per component. A host never picks between embedded docs and a pinned package for the same component at run time. |
 
 The tool definitions a model sees, and any digest a host computes over them, come out the same either way,
@@ -173,11 +173,11 @@ What changes is that the host fetches one artifact, under one credential, with o
 
 ## Using the unstable feature
 
-**Status: unstable.** `documentation` is part of `cosmonic:agent` 0.4.7, behind the `agent-tool-documentation` feature,
+**Status: unstable.** `tool-documentation` is part of `cosmonic:agent` 0.4.7, behind the `agent-tool-documentation` feature,
 which needs no other feature: for wit-bindgen or `wasm-tools`, `features: ["agent-tool-documentation"]`.
 It may change in any patch release, so pin the exact version. The provider in the recipe needs no bindings at all.
 
 | File | Contents |
 | --- | --- |
-| [`tool-documentation.wit`](../../../tool-documentation.wit) | `documentation` |
-| [`world.wit`](../../../world.wit) | `documentation-provider` |
+| [`tool-documentation.wit`](../../../tool-documentation.wit) | `tool-documentation` |
+| [`world.wit`](../../../world.wit) | `tool-documentation-provider` |

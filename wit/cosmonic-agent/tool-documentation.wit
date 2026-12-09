@@ -6,8 +6,8 @@ package cosmonic:agent@0.4.7;
 /// A built component keeps the types of what it exports and drops their
 /// doc comments, which are the descriptions a model reads. A typed tool
 /// exports this interface beside its own, usually from a small generated
-/// component composed into it (the `documentation-provider` world), so the
-/// descriptions travel in the one artifact the host already pulls, pins,
+/// component composed into it (the `tool-documentation-provider` world), so
+/// the descriptions travel in the one artifact the host already pulls, pins,
 /// and admits.
 ///
 /// This is metadata, not a tool. A host offers no function of any
@@ -29,7 +29,7 @@ package cosmonic:agent@0.4.7;
 /// same functions the component exports; it says nothing about whether the
 /// prose is accurate or safe. Nothing here blocks prompt injection.
 @unstable(feature = agent-tool-documentation)
-interface documentation {
+interface tool-documentation {
     /// The binary WIT package that defines the interfaces this component
     /// exports, other than `wasi:*` and `cosmonic:agent` ones, with their
     /// doc comments. These are exactly the bytes that
