@@ -49,7 +49,9 @@ allow.
 - **Writing a tool:** read
   [What makes a component a tool](#what-makes-a-component-a-tool), then export
   a typed interface of your own. Export `tools` only to bridge tools defined
-  elsewhere, such as an MCP server.
+  elsewhere, such as an MCP server. To carry your tool's descriptions inside
+  its component, see
+  [docs/features/tool-documentation](docs/features/tool-documentation/README.md).
 - **Implementing a host:** the `.wit` files are the contract. Read
   [Running an agent](#running-an-agent), [Session status](#session-status) and
   [Versioning](#versioning), and for the unstable discovery, loading and spawn
@@ -110,7 +112,8 @@ the original size.
 ### What makes a component a tool
 
 A component becomes a tool by exporting its own interface: it is a **typed
-tool**. It exports nothing from `cosmonic:agent`. For example, a `github`
+tool**. It exports nothing from `cosmonic:agent` except, optionally,
+`documentation`, which is metadata and never a tool. For example, a `github`
 package might have `pulls` and `issues` interfaces. A host that serves `tools`
 offers its functions to the agent and translates between JSON and the WIT
 types. The same component can be imported directly by code that wants the
@@ -147,10 +150,18 @@ A host translates typed tools like this:
   paragraph starting `Freeform:` is offered with `text` input.
 - Functions that take or return resources, streams or futures have no JSON form
   and are not offered.
-- Descriptions come from the tool's published WIT package, because a built
-  component keeps types but not doc comments. The package's standard binary
-  encoding carries them (wit-component's `package-docs`), and a host uses them
-  only when the package matches the component's types exactly.
+- Descriptions come from the tool's WIT package, because a built component
+  keeps types but not doc comments. The package's standard binary encoding
+  carries them (wit-component's `package-docs`), and a host uses them only
+  when the package matches the component's types exactly.
+- The package reaches the host one of two ways: pinned next to the component
+  as a second artifact, or inside the component, from a generated provider
+  that exports `documentation` (unstable behind `agent-tool-documentation`).
+  A host reads it statically or calls it once at bind, validates it the same
+  way, and offers the export as no tool. See
+  [docs/features/tool-documentation](docs/features/tool-documentation/README.md),
+  its [specification](docs/features/tool-documentation/SPEC.md) and
+  [conformance](docs/features/tool-documentation/CONFORMANCE.md) requirements.
 
 ### Discovery and loading
 
@@ -273,7 +284,8 @@ hosts and agents adopt it.
   the host serves, are additive.
 - Published artifacts never change. Interfaces that may still move are behind
   `@unstable` features (`agent-run`, `agent-session-status`,
-  `agent-tool-loading`, `agent-spawn` and `agent-swarm` today). An unstable item can change
+  `agent-tool-loading`, `agent-spawn`, `agent-swarm`, and
+  `agent-tool-documentation` today). An unstable item can change
   shape in any patch release, and no compatibility holds across patches for
   it, so a consumer of an unstable feature pins the exact version.
 - `agent-run` and `agent-tool-loading` can each be enabled on their own.
@@ -283,7 +295,8 @@ hosts and agents adopt it.
   `agent-swarm`. CI checks each of these combinations. A stable item
   cannot use an unstable one, so features stabilize in that order:
   `agent-run`, then `agent-session-status` and `agent-tool-loading`, then
-  `agent-spawn`, then `agent-swarm`.
+  `agent-spawn`, then `agent-swarm`. `agent-tool-documentation` needs no
+  other feature and can stabilize on its own.
 - Versions never contain "draft".
 
 ### Catch-all cases
