@@ -100,6 +100,20 @@ jobs:
           node .github/scripts/wit/build.mjs "${{ matrix.dir }}" "${{ matrix.id }}"
           ${{ matrix.feature-sets }}
 
+      # The provider tool-documentation.mjs generates must still validate and
+      # conform to the world it targets. Its tests check the shape it writes.
+      - name: Check the tool-documentation provider
+        if: matrix.package == 'agent'
+        run: |
+          fixtures=.github/scripts/wit/fixtures/tool-documentation
+          provider="$RUNNER_TEMP/provider.wasm"
+          node .github/scripts/wit/tool-documentation.mjs generate "$fixtures/package.wasm" -o "$provider"
+          wasm-tools validate --features all "$provider"
+          wasm-tools component targets --features agent-tool-documentation \
+            dist/agent.wasm "$provider" --world tool-documentation-provider
+          node .github/scripts/wit/tool-documentation.mjs verify --provider "$provider" --package "$fixtures/package.wasm"
+          wasm-tools validate --features all "$fixtures/composed.wasm"
+
       # Anonymous and read-only, so it only sees public packages; one that is
       # not published yet, or not public, passes with a notice.
       - name: Fail if the version is published with different contents
