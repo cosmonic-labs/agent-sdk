@@ -74,9 +74,11 @@ jobs:
             # reference to it in file-name order, so a file behind a later
             # feature must sort after the files of the features it needs
             # (session-mailbox.wit after run-types.wit).
+            # agent-tool-documentation needs nothing else.
             feature-sets: >-
               agent-run
               agent-tool-loading
+              agent-tool-documentation
               agent-run,agent-session-status
               agent-run,agent-session-status,agent-tool-loading,agent-spawn
               agent-run,agent-session-status,agent-tool-loading,agent-spawn,agent-swarm
