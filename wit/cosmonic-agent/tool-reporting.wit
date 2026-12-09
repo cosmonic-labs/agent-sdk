@@ -8,19 +8,24 @@ package cosmonic:agent@0.4.7;
 ///
 /// Write-only: the tool reads nothing back, and learns nothing about who,
 /// if anyone, is watching. It is a small power, text a person may see, and
-/// a host lists it among the tool's grants like any other import.
+/// a host admits it among the tool's imports like any other. A host that
+/// implements `agent-tool-progress` should serve it, as a bounded no-op if
+/// it shows progress nowhere, so a tool that imports it still binds there.
 ///
-/// The implementer attributes each report to the call the component is
-/// serving when it reports. When it cannot tell which call a report
-/// belongs to, such as one of several calls running at once on one
-/// instance, or a report made while the component serves no call, it drops
-/// the report rather than guess. A report made after the call's function
-/// has returned is dropped.
+/// The implementer forwards a report only with evidence that it comes from
+/// one particular call that is still running, such as the runtime's
+/// identity for the calling task, or an instance that serves only that
+/// call. It never infers the call from being the only one running, or from
+/// state kept for the whole instance, because a report a finished call left
+/// behind can arrive while the instance serves the next one. Without that
+/// evidence it drops the report. A tool that imports this interface should
+/// therefore be run one call per instance wherever the implementer cannot
+/// tell its calls apart; otherwise its calls show no progress.
 ///
 /// Reporting never holds up the tool. The implementer keeps at most the
-/// latest report for each call and may drop, merge, or shorten any report
-/// (see `tool-progress-types`). Reporting never extends the call's deadline
-/// and never keeps it running.
+/// latest accepted report for each running call and may drop or shorten
+/// any report (see `tool-progress-types`). No timer or deadline the host
+/// enforces on the call moves because of a report.
 ///
 /// Unstable behind `agent-tool-progress`, which needs no other feature.
 /// The shape may change before it is marked `@since`.
@@ -31,7 +36,8 @@ interface tool-reporting {
 
     /// Report how the call this component is serving is going. Returns
     /// promptly whether or not anyone is watching, and never waits for a
-    /// reader. A malformed report is ignored, and no report fails the call.
+    /// reader. A malformed or unattributable report is dropped, and no
+    /// report fails the call.
     @unstable(feature = agent-tool-progress)
     report: async func(progress: tool-progress);
 }
