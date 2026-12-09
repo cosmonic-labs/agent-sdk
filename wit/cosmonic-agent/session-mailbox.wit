@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.6;
+package cosmonic:agent@0.4.7;
 
 /// The caller may exchange messages with its peers: its parent, its
 /// siblings, and its own subagents, each only if it holds this power too.

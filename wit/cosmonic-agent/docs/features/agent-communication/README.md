@@ -139,16 +139,16 @@ A harness that manages messages in code imports the interface instead:
 package acme:researcher@1.0.0;
 
 world researcher {
-    include cosmonic:agent/runnable-agent@0.4.6;
+    include cosmonic:agent/runnable-agent@0.4.7;
 
-    import cosmonic:agent/session-tree@0.4.6;
-    import cosmonic:agent/mailbox@0.4.6;
+    import cosmonic:agent/session-tree@0.4.7;
+    import cosmonic:agent/mailbox@0.4.7;
 }
 ```
 
 ## Using the unstable feature
 
-**Status: unstable.** `mailbox` is part of `cosmonic:agent` 0.4.6, behind the `agent-swarm` feature.
+**Status: unstable.** `mailbox` is part of `cosmonic:agent` 0.4.7, behind the `agent-swarm` feature.
 `agent-swarm` needs `agent-spawn`, and `agent-spawn` needs `agent-run`, `agent-session-status`, and `agent-tool-loading`,
 because its types use theirs. The five together are the smallest set that resolves:
 for wit-bindgen, `features: ["agent-run", "agent-session-status", "agent-tool-loading", "agent-spawn", "agent-swarm"]`.

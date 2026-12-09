@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.6;
+package cosmonic:agent@0.4.7;
 
 /// Streaming inference with a prepared model.
 @since(version = 0.3.0)

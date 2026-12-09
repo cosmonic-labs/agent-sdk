@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.6;
+package cosmonic:agent@0.4.7;
 
 /// The caller may ask which tool components are available to it. Unstable
 /// behind `agent-tool-loading`.

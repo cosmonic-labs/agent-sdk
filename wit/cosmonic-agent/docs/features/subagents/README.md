@@ -166,11 +166,11 @@ An agent builds on `runnable-agent` and adds the powers it needs:
 package acme:coder@1.0.0;
 
 world coder {
-    include cosmonic:agent/runnable-agent@0.4.6;
+    include cosmonic:agent/runnable-agent@0.4.7;
 
-    import cosmonic:agent/tool-loading@0.4.6;
-    import cosmonic:agent/session-tree@0.4.6;
-    import cosmonic:agent/spawn@0.4.6;
+    import cosmonic:agent/tool-loading@0.4.7;
+    import cosmonic:agent/session-tree@0.4.7;
+    import cosmonic:agent/spawn@0.4.7;
 }
 ```
 
@@ -421,7 +421,7 @@ What happens:
 
 ## Using the unstable features
 
-**Status: unstable.** These interfaces are part of `cosmonic:agent` 0.4.6 and may change in any patch release
+**Status: unstable.** These interfaces are part of `cosmonic:agent` 0.4.7 and may change in any patch release
 before they are marked `@since`, so pin the exact version.
 
 - Tool discovery and loading are behind the `agent-tool-loading` feature.
