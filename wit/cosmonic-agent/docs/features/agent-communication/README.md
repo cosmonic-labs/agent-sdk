@@ -1,4 +1,4 @@
-# Peers: messages between agent sessions
+# Agent communication: messages between agent sessions
 
 Spawn lets a parent hand work to subagents and collect what they return.
 Some work needs more than that: two subagents that each hold half of the answer
@@ -19,9 +19,9 @@ flowchart TD
 ```
 
 The implementer routes every message. There is no shared board and no model in the middle.
-This page explains the model. [RATIONALE.md](RATIONALE.md) explains why the design is what it is,
+This page explains the model. [SPEC.md](SPEC.md) specifies the design and why it is what it is,
 [CONFORMANCE.md](CONFORMANCE.md) says what a host and an implementer must do,
-and [the spawn pages](../spawn/README.md) cover the session tree this builds on.
+and [the spawn pages](../subagents/README.md) cover the session tree this builds on.
 
 ## The model in one page
 
@@ -145,16 +145,6 @@ world researcher {
 }
 ```
 
-## Not in this version
-
-- **Broadcast.** A sender names one recipient. A broadcast can be added as a new function without breaking anyone.
-- **Groups narrower than a parent's subagents.** Every subagent of one parent that holds the power can message every other.
-  Teams that should not reach each other get a parent each.
-- **Messages across trees, namespaces, or hosts.** A tree lives in one namespace, and peers never leave it.
-- **Durable mailboxes.** On one machine a mailbox lives as long as the implementer's process;
-  see [CONFORMANCE.md](CONFORMANCE.md#1-profile).
-- **Attachments, structured bodies, topics, and reply threading.**
-
 ## Using the unstable feature
 
 **Status: unstable.** `mailbox` is part of `cosmonic:agent` 0.4.6, behind the `agent-swarm` feature.
@@ -166,5 +156,5 @@ It may change in any patch release, so pin the exact version.
 
 | File | Contents |
 | --- | --- |
-| [`session-mailbox.wit`](../../session-mailbox.wit) | `mailbox` |
-| [`spawn.wit`](../../spawn.wit) | `agent-power.mailbox` |
+| [`session-mailbox.wit`](../../../session-mailbox.wit) | `mailbox` |
+| [`spawn.wit`](../../../spawn.wit) | `agent-power.mailbox` |
