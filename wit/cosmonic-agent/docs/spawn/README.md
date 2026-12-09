@@ -141,7 +141,7 @@ Each power is its own import, so a component's world says exactly what it may do
 | `tool-loading` | load tool components into itself and set them aside |
 | `session-tree` | read the session tree it belongs to: where it sits, its remaining budget, and the sessions below it (every spawned subagent may) |
 | `spawn` | start subagent sessions and drive them |
-| `peers` | exchange plain-text messages with its parent, its siblings, and its own subagents that hold the power too ([docs/peers](../peers/README.md)) |
+| `mailbox` | exchange plain-text messages with its parent, its siblings, and its own subagents that hold the power too ([docs/peers](../peers/README.md)) |
 
 Reading the session tree and acting on it are separate powers:
 `session-tree` only reads, and `spawn` is the only power that acts.
