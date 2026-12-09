@@ -1,6 +1,6 @@
-# Spawn and tool loading: conformance
+# Subagents: conformance
 
-What must hold for `tool-discovery`, `tool-loading`, `session-tree` and `spawn`
+What must hold for `tool-discovery`, `tool-loading`, `session-tree`, and `spawn`
 beyond the WIT signatures.
 The WIT comments say what a caller can observe and rely on;
 this page says how those promises are kept.

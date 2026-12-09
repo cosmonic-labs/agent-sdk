@@ -141,7 +141,7 @@ The guidance says to split an interface by independently grantable power, and na
   What limits it is who is a peer of whom, which the tree decides, not the direction of a grant.
 
 The cost is that a component which only sends still imports `receive`, and a reviewer reading its world cannot tell that it never reads.
-If one-way roles appear in practice, the split is `mailbox` for sending and a second interface for receiving, each with its own power,
+If one-way roles appear in practice, the split is two interfaces, one for sending and one for receiving, each with its own power,
 and `forward` moves to whichever a session needs both to hold.
 
 ## 3. Considered and not adopted
@@ -188,7 +188,7 @@ A parent that wants an idle subagent to act sends it a run.
 
 ## 5. Not in this version
 
-What this version leaves out. Section 3 gives the reasons, and section 4 what may come later.
+What this version leaves out. Sections 1.6 and 3 give the reasons where one is recorded, and section 4 lists what may come later.
 
 - **Broadcast.** A sender names one recipient. A broadcast can be added as a new function without breaking anyone.
 - **Groups narrower than a parent's subagents.** Every subagent of one parent that holds the power can message every other.

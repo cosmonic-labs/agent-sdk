@@ -2,7 +2,7 @@
 
 When several agents work on one task, something has to pass work between them. With [`spawn`](../../wit/cosmonic-agent/spawn.wit), an agent starts subagents (agent sessions of their own), sends each one messages, and collects what each run returns. This guide shows how to coordinate those subagents from the parent's own code, and which choices keep that coordination reliable and cheap.
 
-It assumes you have read [Spawn and tool loading](../../wit/cosmonic-agent/docs/features/subagents/README.md), which explains subagents, runs, and output shapes. Section numbers below refer to its [CONFORMANCE.md](../../wit/cosmonic-agent/docs/features/subagents/CONFORMANCE.md).
+It assumes you have read [Subagents: spawn and tool loading](../../wit/cosmonic-agent/docs/features/subagents/README.md), which explains subagents, runs, and output shapes. Section numbers below refer to its [CONFORMANCE.md](../../wit/cosmonic-agent/docs/features/subagents/CONFORMANCE.md).
 
 ## The typed relay
 
