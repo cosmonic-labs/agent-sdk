@@ -7,10 +7,9 @@ host uses to hand it work. The host decides what each of those reaches, so the
 agent never holds an endpoint or a credential. This page is the design note for
 the package: how the pieces fit, and what a host, an agent or a tool author can
 rely on. The `.wit` files are the contract;
-[`world.wit`](world.wit) lists the worlds,
+[`world.wit`](world.wit) lists the worlds, and
 [docs/migrating-to-0.4.md](docs/migrating-to-0.4.md) lists what changed from
-0.3.0, and [CHANGELOG.md](CHANGELOG.md) lists what each release since 0.4.6
-changed.
+0.3.0.
 
 ## Two sides of an agent
 
