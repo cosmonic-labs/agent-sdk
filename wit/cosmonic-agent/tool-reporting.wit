@@ -14,17 +14,18 @@ package cosmonic:agent@0.4.7;
 ///
 /// The implementer forwards a report only with evidence that it comes from
 /// one particular call that is still running, such as the runtime's
-/// identity for the calling task, or an instance that serves only that
-/// call. It never infers the call from being the only one running, or from
-/// state kept for the whole instance, because a report a finished call left
-/// behind can arrive while the instance serves the next one. Without that
-/// evidence it drops the report. A tool that imports this interface should
-/// therefore be run one call per instance wherever the implementer cannot
-/// tell its calls apart; otherwise its calls show no progress.
+/// identity for the calling task, or an instance that serves no other call
+/// in its lifetime. It never infers the call from being the only one
+/// running, or from state kept for the whole instance, because a report a
+/// finished call left behind can arrive while the instance serves the next
+/// one. Without that evidence it drops the report. Wherever the
+/// implementer cannot tell its calls apart, it should therefore give each
+/// call of a tool that imports this interface a fresh instance that serves
+/// no other call; otherwise that tool's calls show no progress.
 ///
 /// Reporting never holds up the tool. The implementer keeps at most the
-/// latest accepted report for each running call and may drop or shorten
-/// any report (see `tool-progress-types`). No timer or deadline the host
+/// latest accepted report for each running call and may drop, replace,
+/// or shorten any report (see `tool-progress-types`). No timer or deadline the host
 /// enforces on the call moves because of a report.
 ///
 /// Unstable behind `agent-tool-progress`, which needs no other feature.

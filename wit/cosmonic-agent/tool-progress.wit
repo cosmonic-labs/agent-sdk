@@ -30,31 +30,36 @@ interface tool-progress {
     /// Returns promptly with a registered stream. Any waiting happens on
     /// the stream, never before this function returns. The caller should
     /// start `tools.call` first and then watch, without awaiting the call
-    /// in between; a watch started just before the call is tolerated.
+    /// in between. A watch started just before the call is tolerated,
+    /// except for an id the caller used before: such a watch may bind to
+    /// the earlier attempt and end.
     ///
-    /// Binding. The implementer binds the stream, within the caller's own
-    /// scope (its binding, its authenticated caller or session, and the
-    /// id), to the most recent attempt with that id:
+    /// Binding. The caller's scope is its provider binding and its
+    /// authenticated caller or session. Within that scope, the implementer
+    /// binds the stream to the most recent attempt with this id:
     ///
     /// - An attempt that was made and has not ended, including one waiting
     ///   for approval or dispatch: the stream follows it.
-    /// - An attempt that ended within a window the implementer remembers:
-    ///   the stream ends at once, with no frames.
+    /// - An attempt that ended and that the implementer still remembers:
+    ///   the stream ends at once, with no frames. The implementer remembers
+    ///   ended attempts for a bounded time and number; an id it has
+    ///   forgotten counts as having no attempt.
     /// - No attempt: the stream waits a short grace period, set by the
     ///   implementer, for one to be made, then ends with no frames.
     ///
     /// A bound stream never moves to another attempt, so a retry needs a
     /// new watch started after the retry is made. A caller makes attempts
-    /// that reuse an id one after another; if two run at once, the id is
-    /// ambiguous, and a stream not yet bound ends with no frames. Only the
-    /// caller that made the call may watch it. Knowing an id grants
-    /// nothing, and a watch reveals nothing about anyone else's calls.
+    /// that reuse an id one after another. If it makes two at once, the id
+    /// is ambiguous until both have ended: a stream not yet bound ends with
+    /// no frames, and a bound stream keeps its attempt. Only the caller
+    /// that made the call may watch it. Knowing an id grants nothing, and a
+    /// watch reveals nothing about anyone else's calls.
     ///
-    /// Delivery. The stream starts with the latest frame accepted for the
-    /// attempt, if any, then carries later frames in the order the tool
-    /// reported them, less any the implementer dropped or replaced. There
-    /// is no history beyond that one frame, and nothing is kept once the
-    /// attempt ends. A slow reader never holds up the tool: the implementer
+    /// Delivery. The stream starts with the latest `report` accepted for
+    /// the attempt, if any, then carries later frames in the order the
+    /// tool reported them, less any the implementer dropped or replaced.
+    /// There is no history beyond that one report, and nothing is kept
+    /// once the attempt ends. A slow reader never holds up the tool: the implementer
     /// keeps at most the latest unread frame for each stream.
     ///
     /// Ending. Before the call's result resolves, the implementer stops
