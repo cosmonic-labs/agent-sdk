@@ -26,7 +26,8 @@ A host ignores `tool-documentation` on a component that exports no interface out
 
 ### 2.1 Name and version
 
-The export is named `cosmonic:agent/tool-documentation@<version>`.
+The export is named `cosmonic:agent/tool-documentation@<version>`, with a version, as a plain name with no name options.
+An export named `cosmonic:agent/tool-documentation` with no version is invalid (section 3).
 A host lists the versions it implements and matches them exactly, because the interface is unstable.
 When this package moves to a later version with `tool-documentation` unchanged, a host keeps recognizing the earlier versions too,
 so a tool does not lose its docs because the package around the interface moved.
@@ -47,24 +48,26 @@ A host checks this from the component's type before it reads or calls anything. 
 | Cause | Examples | Outcome |
 | --- | --- | --- |
 | Absent | No export, or an export at a version the host does not implement. | Host policy, decided from the component before anything runs: offer the tools undocumented, or use a separately pinned WIT package if the host keeps one for this component (section 9). |
-| Transient | A call that times out, traps, is cancelled, or reaches the memory limit. | No docs for this bind. The host tries again at the next bind and never records "no docs" for the component digest. |
-| Invalid | More than one export, the wrong type, bytes that do not decode, a package over the bound or over a parsing budget, or a package that does not match the component. | The host refuses the component by default. A host whose policy offers the tools undocumented instead tells the operator why. It never adopts part of the docs, and never replaces them with another source. |
+| Transient | A call that times out, traps, is cancelled, or reaches the memory limit. | No docs for this bind. The host tries again at the next bind and never records "no docs" for the component digest. A trap is also surfaced to the person or operator each time, and a component digest whose call traps at three binds in a row has invalid docs from then on. |
+| Invalid | More than one export, an unversioned export, the wrong type, bytes that do not decode, a package over the bound, a budget exceeded while decoding or matching the docs (6.3), or a package that does not match the component. | The host refuses the component by default. A host whose policy offers the tools undocumented instead tells the operator why. It never adopts part of the docs, and never replaces them with another source. |
 
-Not recognizing the static shape (section 4) is none of these: it only means the host does not read statically.
+Not reading statically (section 4) is none of these: a shape the host does not recognize, or a walk that runs out of budget (6.2), only means it does not read the docs that way.
 
 ## 4. Reading statically
 
-A host may read the package without running guest code only from a provider of exactly the shape below.
+A host is not required to read statically. One that does reads the package without running guest code only from a component that validates and holds a provider of exactly the shape below.
 Anything else is not read statically: the host may call the export once it may instantiate the component (section 5), or use no docs.
-A host that reads statically is not required to, and the cases in section 12 marked "static" apply only to one that does.
-[`tool-documentation.mjs`](../../../../../.github/scripts/wit/tool-documentation.mjs) implements this recognizer, and its tests hold positive and negative vectors.
-LEB128 integers in the byte strings below are in their shortest form, and `"name"` stands for its length and UTF-8 bytes.
+The cases in section 12 marked "static", and section 4.7, apply only to a host that reads statically.
+[`tool-documentation.mjs`](../../../../../.github/scripts/wit/tool-documentation.mjs) implements this recognizer, and its tests hold a vector for each of its checks.
+
+Inside the provider every LEB128 integer is in its shortest form, and a padded one is a departure from the shape; outside the provider, integers are read as WebAssembly allows.
+`"name"` stands for a name's length and its bytes, and every name the walk reads must be valid UTF-8, or the shape is not recognized.
 
 ### 4.1 The path to the provider
 
 Index spaces count as the component model defines them: imports, definitions, aliases, and exports each add an item to the space of their sort. In the component the host received:
 
-1. The export found in section 2 is of sort instance, with index *I*.
+1. The export found in section 2 is of sort instance, with index *I*, with a plain name (no name options) and no type ascription. `wac` writes neither.
 2. Instance *I* is defined by an alias section entry that aliases an export of component instance *J* (alias target `0x00`), with sort instance, under the same name as the export.
 3. Instance *J* is defined by an instance section entry that instantiates component *K* (`0x00`) with no arguments.
 4. Component *K* is defined by a component section of this same component: not imported, not an outer alias, and not nested deeper.
@@ -117,7 +120,7 @@ The data segment is at least 8 bytes long.
 Its first 8 bytes are two little-endian `u32`s, an offset and a length.
 The offset is at least 8 and at most the segment's length, and the length is at most the segment's length minus the offset, checked so that nothing wraps.
 The package is the `length` bytes at `offset` within the segment.
-A length over the host's bound (section 6) makes the docs invalid, not merely unread.
+A length over the host's bound (6.1) makes the docs invalid, not merely unread.
 
 ### 4.6 Why a static read equals a call
 
@@ -128,7 +131,7 @@ A call therefore returns exactly the bytes a static read finds.
 
 ### 4.7 At admission
 
-A host that holds the component's bytes at admission checks the shape there, and records the result for the component digest.
+A host that reads statically and holds the component's bytes at admission checks the shape there, and records the result for the component digest.
 What it shows before approval and what it uses at bind then come from one check.
 
 ## 5. Calling
@@ -153,15 +156,25 @@ A MiB is 1,048,576 bytes.
 A host's bound is at least 262,144 bytes (256 KiB) and at most 1,048,576 bytes, and it accepts a package whose length is at most its bound.
 A longer package is invalid.
 
-### 6.2 Parsing
+### 6.2 Walk budgets
 
-A host bounds the work of reading and decoding as well as the payload:
-the depth it walks (a static read descends exactly one level),
-the number of sections and of items in them, each count checked against the bytes left before anything is allocated for it,
-the decoded `package-docs` metadata and the description text it yields,
-and the expansion of types into JSON Schema.
-Exceeding any budget makes the docs invalid.
-The reference recognizer allows 100,000 sections, 1,000,000 items, and names of 64 KiB.
+A host that reads statically bounds the walk:
+
+- the component's size, checked before any of it is read or copied;
+- the depth it walks, which is exactly one level: the component and the provider it defines;
+- the sections it walks, and the items their counts announce, each count checked against the bytes left before anything is allocated for it;
+- the longest name it decodes;
+- the bytes it holds for names and records, as one budget shared across the component, the provider, and its core module.
+
+Running out of a walk budget means the component is not read statically, and says nothing about the docs:
+the host may still call the export once it may instantiate the component, or use no docs.
+Walk budgets differ from host to host, so they never make docs invalid.
+The reference recognizer allows a component of 256 MiB, 100,000 sections, 1,000,000 items, names of 64 KiB, and 16 MiB held.
+
+### 6.3 Decode budgets
+
+A host also bounds the work of using the docs: decoding the package, its `package-docs` metadata and the description text it yields, matching it against the component (section 7), and expanding types into JSON Schema.
+Running out of one of these, like a package over the bound in 6.1, makes the docs invalid (section 3).
 
 ## 7. Validation
 
@@ -251,6 +264,10 @@ Nothing here blocks prompt injection, and a host does not describe validation as
 | An extra function in the package | Docs used; the extra function not offered. |
 | Tool interfaces from two packages | Invalid. |
 | Two `tool-documentation` exports | Invalid. |
+| An export named `cosmonic:agent/tool-documentation`, with no version | Invalid. |
+| Static: the documentation export with a type ascription, or with name options | Not read statically. |
+| Static: a walk that runs out of a walk budget | Not read statically; the host may still call once it may instantiate the component. |
+| A call that traps at three binds in a row | Each trap surfaced to the person or operator; from the third, the docs are invalid. |
 | An export at a version the host does not implement | Absent: host policy. |
 | A call that times out | No docs for this bind; tried again at the next bind; nothing cached. |
 | A host that predates 0.4.7 | The export is a `cosmonic:agent` export, so it is not offered as a tool, and the component still binds. |
