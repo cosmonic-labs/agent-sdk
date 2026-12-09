@@ -1,0 +1,11 @@
+package local:demo@0.1.0;
+
+/// A tool small enough to read whole.
+interface greet {
+    /// Says hello, as a number.
+    hello: func() -> u32;
+}
+
+world tool {
+    export greet;
+}
