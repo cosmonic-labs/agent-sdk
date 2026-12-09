@@ -3,16 +3,16 @@
 Spawn lets a parent hand work to subagents and collect what they return.
 Some work needs more than that: two subagents that each hold half of the answer
 have to ask each other questions while they run.
-`peers` gives each session that holds the power a mailbox,
+The `mailbox` interface gives each session that holds the power a mailbox of its own,
 so sessions in one part of a session tree can exchange plain-text messages during a run.
 
 ```mermaid
 flowchart TD
-    lead["Parent<br>(spawned both, gave each peers)"]
+    lead["Parent<br>(spawned both, gave each mailbox)"]
     web["Subagent web<br>(reads supplier sites)"]
     records["Subagent records<br>(reads contracts)"]
-    lead -->|"spawn, powers: peers"| web
-    lead -->|"spawn, powers: peers"| records
+    lead -->|"spawn, powers: mailbox"| web
+    lead -->|"spawn, powers: mailbox"| records
     web <-.->|"send, receive"| records
     web <-.->|"send, receive"| lead
     records <-.->|"send, receive"| lead
@@ -27,7 +27,7 @@ and [the spawn pages](../spawn/README.md) cover the session tree this builds on.
 
 | Question | Answer |
 | --- | --- |
-| Who has a mailbox? | A session whose parent gave it `agent-power.peers` at `spawn`, and a root session whose host gave it the power. |
+| Who has a mailbox? | A session whose parent gave it `agent-power.mailbox` at `spawn`, and a root session whose host gave it the power. |
 | Who can it message? | Its peers: its parent, its siblings (the other subagents of its parent), and its own subagents, each only if it holds the power too. |
 | Who decides that? | The parent's code, when it spawns each subagent. A model chooses a recipient only from the peers `list-peers` returns. |
 | Who says who sent a message? | The implementer, from the calling workload. A caller passes no sender, so it cannot claim to be another session. |
@@ -51,16 +51,16 @@ A session that is both a subagent and a parent has one mailbox for both sides.
 
 ## Granting it
 
-A parent lists `peers` in `spawn-request.powers`, as it lists `spawn` or `tool-loading`.
+A parent lists `mailbox` in `spawn-request.powers`, as it lists `spawn` or `tool-loading`.
 Three rules follow from the rules every power already has:
 
-- A parent can give `peers` only if it holds `peers` itself.
+- A parent can give `mailbox` only if it holds `mailbox` itself.
   A root holds it only if its host gives it, so an operator who withholds it from a root
   withholds it from that root's whole tree.
-- A subagent component that imports `peers` without being given the power is `invalid` at `spawn`.
+- A subagent component that imports `mailbox` without being given the power is `invalid` at `spawn`.
 - A subagent that holds the power through a session that lost it is revoked, as for any power.
 
-One rule is new. A request with a `structured-only` output and the `peers` power is `invalid`.
+One rule is new. A request with a `structured-only` output and the `mailbox` power is `invalid`.
 `structured-only` exists so that text a subagent read never reaches anyone as text;
 a mailbox would carry that text to every peer.
 
@@ -123,7 +123,7 @@ A message is data its sender wrote. The implementer vouches for where it came fr
 - It is not checked. A body can carry anything its sender read, including text written to mislead a model.
   Nothing here blocks prompt injection. Giving two subagents different reach limits what a subagent that read
   hostile content can touch directly; a mailbox between them is a path that content can travel,
-  so give `peers` only to subagents that need to talk.
+  so give `mailbox` only to subagents that need to talk.
 
 ## Model-facing tools
 
@@ -141,7 +141,7 @@ world researcher {
     include cosmonic:agent/runnable-agent@0.4.6;
 
     import cosmonic:agent/session-tree@0.4.6;
-    import cosmonic:agent/peers@0.4.6;
+    import cosmonic:agent/mailbox@0.4.6;
 }
 ```
 
@@ -157,14 +157,14 @@ world researcher {
 
 ## Using the unstable feature
 
-**Status: unstable.** `peers` is part of `cosmonic:agent` 0.4.6, behind the `agent-swarm` feature.
+**Status: unstable.** `mailbox` is part of `cosmonic:agent` 0.4.6, behind the `agent-swarm` feature.
 `agent-swarm` needs `agent-spawn`, and `agent-spawn` needs `agent-run`, `agent-session-status`, and `agent-tool-loading`,
 because its types use theirs. The five together are the smallest set that resolves:
 for wit-bindgen, `features: ["agent-run", "agent-session-status", "agent-tool-loading", "agent-spawn", "agent-swarm"]`.
-The interface is still named `peers`; "swarm" is the name of what you build with it and `spawn`.
+The interface is named for what it gives a session, a mailbox; "swarm" is the name of what you build with it and `spawn`.
 It may change in any patch release, so pin the exact version.
 
 | File | Contents |
 | --- | --- |
-| [`session-peers.wit`](../../session-peers.wit) | `peers` |
-| [`spawn.wit`](../../spawn.wit) | `agent-power.peers` |
+| [`session-mailbox.wit`](../../session-mailbox.wit) | `mailbox` |
+| [`spawn.wit`](../../spawn.wit) | `agent-power.mailbox` |

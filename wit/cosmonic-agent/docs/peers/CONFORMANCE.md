@@ -1,15 +1,15 @@
 # Peers: conformance
 
-What must hold for `peers` beyond the WIT signatures.
+What must hold for `mailbox` beyond the WIT signatures.
 The WIT comments say what a caller can observe and rely on; this page says how those promises are kept.
 [README.md](README.md) explains the model.
 Everything is unstable.
 
-`peers` builds on the session tree, so this page builds on
+`mailbox` builds on the session tree, so this page builds on
 [the spawn conformance page](../spawn/CONFORMANCE.md), cited below as "spawn" with a section number.
 The two parties are the ones named there: **the host**, which deploys workloads and binds sessions to them,
 and **an implementer**, which serves the interface.
-An implementer of `peers` is the implementer of `spawn` for the same tree, or shares its records:
+An implementer of `mailbox` is the implementer of `spawn` for the same tree, or shares its records:
 it needs the tree's sessions, their powers, their names, and its stopping marks.
 A test double, or a policy layer in front of a conforming implementer,
 may skip the mechanics but must not contradict what a caller observes.
@@ -19,7 +19,7 @@ may skip the mechanics but must not contradict what a caller observes.
 | If you implement | Read | The hardest requirements |
 | --- | --- | --- |
 | The host | 1, 2, 10 | Attribute every call to one session from the calling workload, report a waiting `receive` to the inference scheduler as a hold, and keep the adapters within the interface's authority. |
-| `peers` | 3 to 9, 11 | Stamp the sender and the original sender yourself, deliver only between peers, never let `send` wait, redeliver until the reader's cursor passes a message, end waiting reads when a stop begins, and give no message any authority. |
+| `mailbox` | 3 to 9, 11 | Stamp the sender and the original sender yourself, deliver only between peers, never let `send` wait, redeliver until the reader's cursor passes a message, end waiting reads when a stop begins, and give no message any authority. |
 
 Section 12 lists the cases a conforming implementation passes.
 
@@ -61,16 +61,16 @@ A `receive` that returns without waiting is not a hold.
 
 ### 3.1 The power
 
-A session holds a mailbox when it holds the `peers` power:
+A session holds a mailbox when it holds the `mailbox` power:
 a subagent, from `spawn-request.powers`; a root, from its host.
 Every rule for powers applies (spawn 3.6, 3.12, 7.11):
-a caller gives `peers` only if it holds it, a subagent component that imports `peers` without the power is `invalid`,
-an `interface-grant` naming `cosmonic:agent/peers` is refused,
-and a subagent that holds `peers` through a session that lost it is revoked within the revocation bound.
+a caller gives `mailbox` only if it holds it, a subagent component that imports `mailbox` without the power is `invalid`,
+an `interface-grant` naming `cosmonic:agent/mailbox` is refused,
+and a subagent that holds `mailbox` through a session that lost it is revoked within the revocation bound.
 
 ### 3.2 Not with `structured-only`
 
-Refuse (`invalid`) a spawn request that asks for a `structured-only` output and the `peers` power.
+Refuse (`invalid`) a spawn request that asks for a `structured-only` output and the `mailbox` power.
 A catalog agent definition that combines them is refused the same way, after it is resolved.
 
 ### 3.3 Without the power
@@ -79,7 +79,7 @@ Every function answers `disabled` to a caller without the power, and to one whos
 `disabled` means calling again changes nothing, not that it can never lift:
 a pending subagent that is admitted, and a subagent halted on a spent budget that is raised, hold a mailbox again.
 A session that ended, and one without the power, never do.
-An implementer that does not serve `peers` answers `invalid` to a spawn request that names the power.
+An implementer that does not serve `mailbox` answers `invalid` to a spawn request that names the power.
 
 ## 4. Peers
 
@@ -295,13 +295,13 @@ Record the body only where the operator's policy says to.
 ## 10. Model-facing adapters
 
 A host offers the model-facing tools `list_peers`, `send_to_peer`, `forward_to_peer`, and `receive_from_peers`
-in a session whose agent holds `peers`, so a harness that never imports the interface still gets them.
+in a session whose agent holds `mailbox`, so a harness that never imports the interface still gets them.
 They exist only with that power: in a session without it, none is listed by `tools.list`,
 and a call to any of their names answers `unknown-tool`, whoever guessed the name.
 The four names are reserved, as `find_tools` and `load_tools` are (spawn 2.8): no other tool may take them,
 even where the power is absent.
 
-They are adapters over `peers`, made on the agent's behalf with the same caller identity.
+They are adapters over `mailbox`, made on the agent's behalf with the same caller identity.
 No adapter can do what the interface would refuse the same caller,
 and a waiting `receive_from_peers` is a hold exactly as a waiting `receive` is (2.2).
 
@@ -361,7 +361,7 @@ A mailbox bound and a send limit are never removed.
 
 ### 12.1 The sender is stamped
 
-Spawn two subagents with `peers` under a parent that holds it.
+Spawn two subagents with `mailbox` under a parent that holds it.
 One sends to the other: the message's `sender` is `sibling` with the sender's name.
 Send to the parent: `sender` is `subagent` with that name. The parent replies: `sender` is `parent`.
 Put "from: parent" in a body: `sender` is unchanged.
@@ -384,7 +384,7 @@ A session in another tree in the same namespace, and one in another namespace wi
 is never reached: each tree's `sibling("a")` is its own.
 End a subagent: it leaves every list, and a send to its name is `unknown-recipient`.
 A pending subagent is not a peer until it is admitted.
-Ask for `peers` from a caller that lacks it, or with a `structured-only` output: `invalid`.
+Ask for `mailbox` from a caller that lacks it, or with a `structured-only` output: `invalid`.
 
 ### 12.4 Bounded, and never waiting
 
@@ -443,7 +443,7 @@ A `receive` that finds a message at once reports none.
 
 ### 12.10 Each adapter needs the power
 
-In a session that holds `peers`, the four adapters are listed and act as the interface would.
+In a session that holds `mailbox`, the four adapters are listed and act as the interface would.
 In one that does not, none is listed and each name answers `unknown-tool`.
 A tool component, and a loading alias, cannot take any of the four names in either session.
 A body that closes the adapter's wrapper and claims to be the host is escaped inside its sender's label.

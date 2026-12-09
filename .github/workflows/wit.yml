@@ -73,7 +73,7 @@ jobs:
             # wasm-tools gates a type used from another package by the first
             # reference to it in file-name order, so a file behind a later
             # feature must sort after the files of the features it needs
-            # (session-peers.wit after run-types.wit).
+            # (session-mailbox.wit after run-types.wit).
             feature-sets: >-
               agent-run
               agent-tool-loading

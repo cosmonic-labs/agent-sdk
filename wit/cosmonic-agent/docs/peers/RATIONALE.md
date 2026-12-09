@@ -1,6 +1,6 @@
 # Peers: rationale
 
-Why `peers` is shaped the way it is.
+Why `mailbox` is shaped the way it is.
 [README.md](README.md) explains the model and [CONFORMANCE.md](CONFORMANCE.md) says what must hold.
 Section numbers cited as "spawn" refer to [the spawn rationale](../spawn/RATIONALE.md).
 
@@ -28,11 +28,11 @@ Sending and receiving are not split into two interfaces. That is a deliberate ex
 
 A subagent may import a `cosmonic:agent` interface only through `spawn-request.powers` (spawn conformance 3.12),
 and each power names one interface.
-`peers` follows that rule exactly, so it inherits what the rule already gives:
+`mailbox` follows that rule exactly, so it inherits what the rule already gives:
 a parent passes on only what it holds, an operator who withholds the power from a root withholds it from the tree,
 an import the request does not cover is `invalid`, and a narrowing above revokes below.
 
-`agent-power.other("peers")` was not used. `other` is for a power the package version does not name;
+`agent-power.other("mailbox")` was not used. `other` is for a power the package version does not name;
 this version names it, and a typed case is checked by the compiler instead of by a string comparison.
 A separate `spawn-request` field was not used either: it would be a second way to hand a subagent a `cosmonic:agent` interface,
 outside the rules above, and it carries nothing the power does not until groups need a label (3.2).
@@ -95,7 +95,7 @@ A convention in the body ("via parent") would be the sender's claim, and a recip
 
 As for spawn (spawn 4.1), the caller's identity is the calling workload, component, and session,
 not an argument. A sender that named itself could name anyone.
-A test double can still export `peers`, and the text speaks of the implementer and the caller.
+A test double can still export `mailbox`, and the text speaks of the implementer and the caller.
 
 ### 2.2 Receiving is an import, not an exported handler
 
@@ -121,15 +121,15 @@ The implementer checks the number against the caller's own mailbox, which gives 
 ### 2.5 `duration`, from a file that sorts late
 
 `wait` is a `wasi:clocks` `duration`, as the guidance asks.
-The file is named `session-peers.wit` and not `peers.wit` because the current tooling gates a type used from another package
+The file is named `session-mailbox.wit` and not `mailbox.wit` because the current tooling gates a type used from another package
 by the first reference to it in file-name order, so a file behind a later feature has to sort after the files of the features it needs.
 
 ### 2.6 One interface for sending and receiving
 
 The guidance says to split an interface by independently grantable power, and names consumer and producer as a pair to split.
-`wasi:messaging` and most queue interfaces do. `peers` keeps `send`, `forward`, and `receive` together, on purpose, for four reasons.
+`wasi:messaging` and most queue interfaces do. `mailbox` keeps `send`, `forward`, and `receive` together, on purpose, for four reasons.
 
-- **There is one grant.** A parent gives a subagent `agent-power.peers` or it does not; nothing in `spawn` can give half of it.
+- **There is one grant.** A parent gives a subagent `agent-power.mailbox` or it does not; nothing in `spawn` can give half of it.
   Two interfaces under one power would let a world claim a narrower grant than anyone can make, and a split is honest only with two powers.
 - **Two powers would not be independent.** `forward` reads the caller's mailbox and writes to another, so it needs both.
   `list-peers` belongs to both. The sending side would carry three of the four functions and the receiving side would still need the fourth.
@@ -140,7 +140,7 @@ The guidance says to split an interface by independently grantable power, and na
   What limits it is who is a peer of whom, which the tree decides, not the direction of a grant.
 
 The cost is that a component which only sends still imports `receive`, and a reviewer reading its world cannot tell that it never reads.
-If one-way roles appear in practice, the split is `peers` for sending and a second interface for receiving, each with its own power,
+If one-way roles appear in practice, the split is `mailbox` for sending and a second interface for receiving, each with its own power,
 and `forward` moves to whichever a session needs both to hold.
 
 ## 3. Considered and not adopted

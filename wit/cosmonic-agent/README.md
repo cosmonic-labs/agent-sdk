@@ -54,7 +54,7 @@ allow.
   [Running an agent](#running-an-agent), [Session status](#session-status) and
   [Versioning](#versioning), and for the unstable discovery, loading and spawn
   interfaces, [the conformance requirements](docs/spawn/CONFORMANCE.md), with
-  [those for `peers`](docs/peers/CONFORMANCE.md).
+  [those for `mailbox`](docs/peers/CONFORMANCE.md).
 
 ## Running an agent
 
@@ -177,8 +177,8 @@ A subagent's reach never exceeds its ancestors'.
 See [docs/spawn](docs/spawn/README.md), its [rationale](docs/spawn/RATIONALE.md)
 and [conformance](docs/spawn/CONFORMANCE.md) requirements.
 
-`peers` (unstable behind `agent-swarm`) gives a session a mailbox,
-so a parent and the subagents it chose can exchange plain-text messages while they run.
+`mailbox` (unstable behind `agent-swarm`) lets the sessions of one tree communicate:
+a parent and the subagents it chose each hold a mailbox, and exchange plain-text messages while they run.
 The implementer routes every message and stamps its sender, and no message carries authority.
 See [docs/peers](docs/peers/README.md) and its [conformance](docs/peers/CONFORMANCE.md) requirements.
 
@@ -278,7 +278,7 @@ hosts and agents adopt it.
   it, so a consumer of an unstable feature pins the exact version.
 - `agent-run` and `agent-tool-loading` can each be enabled on their own.
   `agent-session-status` requires `agent-run`. Enable all three when using
-  `agent-spawn`, and all four when using `agent-swarm` (the gate on `peers`).
+  `agent-spawn`, and all four when using `agent-swarm` (the gate on `mailbox`).
   `agent-spawn` does not resolve without its three, so neither does
   `agent-swarm`. CI checks each of these combinations. A stable item
   cannot use an unstable one, so features stabilize in that order:

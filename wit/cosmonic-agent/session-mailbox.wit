@@ -1,11 +1,12 @@
 package cosmonic:agent@0.4.6;
 
-/// The caller may exchange plain-text messages with its peers: its parent,
-/// its siblings and its own subagents in the session tree, each only if it
-/// holds this power too. Unstable behind `agent-swarm`, which needs
-/// `agent-spawn` and with it the three features `agent-spawn` needs: peers
-/// come from spawning, and a subagent holds this power only when its parent
-/// gave it `agent-power.peers`.
+/// Communication between the sessions of one session tree: the caller may
+/// exchange plain-text messages with its peers, which are its parent, its
+/// siblings, and its own subagents, each only if it holds this power too.
+/// Unstable behind `agent-swarm`, which needs `agent-spawn` and with it the
+/// three features `agent-spawn` needs: peers come from spawning, and a
+/// subagent holds this power only when its parent gave it
+/// `agent-power.mailbox`.
 ///
 /// Every session that holds the power has one mailbox. Like `session` and
 /// `run`, nothing here names it: the implementer binds the caller's own.
@@ -32,7 +33,7 @@ package cosmonic:agent@0.4.6;
 /// `stopping`, sends from or into it are refused, and the messages they
 /// hold are dropped.
 @unstable(feature = agent-swarm)
-interface peers {
+interface mailbox {
     @unstable(feature = agent-swarm)
     use wasi:clocks/types@0.3.0.{duration};
 

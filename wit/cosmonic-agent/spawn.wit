@@ -103,7 +103,7 @@ interface spawn {
         /// Only a structured value matching this JSON Schema; the reply is
         /// withheld and every other outcome field is the implementer's own.
         /// For reading untrusted content in quarantine, so it never comes
-        /// with the `peers` power.
+        /// with the `mailbox` power.
         structured-only(json),
         /// A shape this version does not name, by its kebab-case name, never
         /// empty. An implementer that does not serve it answers `invalid` and
@@ -153,13 +153,13 @@ interface spawn {
         tool-discovery,
         /// Load tool components into itself.
         tool-loading,
-        /// Hold a mailbox and exchange messages with its peers (`peers`):
+        /// Hold a mailbox (`mailbox`) and exchange messages with its peers:
         /// its parent, its siblings and its own subagents, each only if it
         /// holds this power too. Refused (`invalid`) with a
         /// `structured-only` output, whose point is that the subagent's text
-        /// reaches no one. An implementer that does not serve `peers`
+        /// reaches no one. An implementer that does not serve `mailbox`
         /// answers `invalid`.
-        peers,
+        mailbox,
         /// A power this version does not name, by its kebab-case name, never
         /// empty. An implementer that does not know it answers `invalid`. An
         /// empty name is `invalid` too.
@@ -236,7 +236,7 @@ interface spawn {
         over-limit(spawn-limit-exceeded),
         /// Malformed: a bad name or schema, an unknown catalog entry or
         /// model alias, a source, shape or power this implementer does not
-        /// serve, a power the caller lacks, `peers` with a `structured-only`
+        /// serve, a power the caller lacks, `mailbox` with a `structured-only`
         /// output, an image that could not be read, or a component whose
         /// imports its grants and powers do not cover.
         invalid(option<string>),
