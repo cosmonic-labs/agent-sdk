@@ -207,7 +207,7 @@ its own function is still running, so its signatures do not change. An agent
 imports `tool-progress` beside `tools`, starts a call, then calls
 `watch-progress` with its id; the watch follows that one attempt. `tools.call` stays the only way to run and to cancel a call, and `tools`
 itself is unchanged. Each frame is a snapshot holding a short message, a
-count, or both, and a host may drop or merge frames. The stream ends before the call's result
+count, or both, and a host may drop or replace frames. The stream ends before the call's result
 resolves. Progress is untrusted text the tool wrote: it is shown only as plain
 text, never journaled, and never shown to the model. See
 [docs/features/tool-progress](docs/features/tool-progress/README.md), its
