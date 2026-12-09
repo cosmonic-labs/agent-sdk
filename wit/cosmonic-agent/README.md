@@ -157,10 +157,11 @@ A host translates typed tools like this:
 - The package reaches the host one of two ways: pinned next to the component
   as a second artifact, or inside the component, from a generated provider
   that exports `tool-documentation` (unstable behind `agent-tool-documentation`).
-  A host reads it statically or calls it once at bind, validates it the same
-  way, and offers the export as no tool. See
+  A host reads it without running guest code from a provider of the exact
+  static shape, or calls it once it may instantiate the component, validates
+  it the same way, and offers the export as no tool. See
   [docs/features/tool-documentation](docs/features/tool-documentation/README.md),
-  its [specification](docs/features/tool-documentation/SPEC.md) and
+  its [specification](docs/features/tool-documentation/SPEC.md), and its
   [conformance](docs/features/tool-documentation/CONFORMANCE.md) requirements.
 
 ### Discovery and loading

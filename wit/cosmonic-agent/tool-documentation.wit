@@ -5,24 +5,26 @@ package cosmonic:agent@0.4.7;
 ///
 /// A built component keeps the types of what it exports and drops their
 /// doc comments, which are the descriptions a model reads. A typed tool
-/// exports this interface beside its own, usually from a small generated
-/// component composed into it (the `tool-documentation-provider` world), so
-/// the descriptions travel in the one artifact the host already pulls, pins,
-/// and admits.
+/// exports this interface beside its own, from a small generated component
+/// composed into it (the `tool-documentation-provider` world), so the
+/// descriptions travel in the one artifact a host already pulls, pins, and
+/// admits.
 ///
 /// This is metadata, not a tool. A host offers no function of any
 /// `cosmonic:agent` interface a component exports to a model, this one
-/// included, and grants nothing because a component exports it.
+/// included, and grants nothing because a component exports it. A
+/// component exports at most one `tool-documentation` interface, at any
+/// version; one that exports more has invalid docs.
 ///
-/// A host gets the bytes one of two ways. It may read them statically from
-/// a provider it recognizes as constant data, which runs no guest code and
-/// suits a preview shown before anyone approves the tool. Otherwise it calls
-/// `wit-package` once when it binds the component, with the component's own
-/// grants and under its usual deadline, memory limit, and cancellation.
-/// Either way it bounds the size before it copies anything, and it validates
-/// the package against the component's exported types before it uses any
-/// doc in it. A package that fails validation, or a call that fails, means
-/// the host uses none of these docs.
+/// A host gets the bytes one of two ways. It may read them without running
+/// guest code from a provider of the exact static shape the feature's
+/// conformance page defines, which suits a preview shown before anyone
+/// approves the tool. Otherwise it may call `wit-package` once it is
+/// allowed to instantiate the component, with the component's own grants
+/// and under its usual deadline, memory limit, and cancellation. Either
+/// way it bounds the size, validates the package against the component's
+/// exported types, and binds the resulting tool definitions to an approval
+/// before a model sees them.
 ///
 /// The docs are untrusted text the tool's publisher wrote, and they reach a
 /// model as tool descriptions. Validation proves the package describes the
@@ -30,26 +32,28 @@ package cosmonic:agent@0.4.7;
 /// prose is accurate or safe. Nothing here blocks prompt injection.
 @unstable(feature = agent-tool-documentation)
 interface tool-documentation {
-    /// The binary WIT package that defines the interfaces this component
+    /// The binary WIT package that defines every interface this component
     /// exports, other than `wasi:*` and `cosmonic:agent` ones, with their
     /// doc comments. These are exactly the bytes that
     /// `wasm-tools component wit <dir> --wasm` writes for that package: a
     /// WIT package encoded as a component, whose `package-docs` custom
-    /// section holds the docs.
+    /// section holds the docs. It is one package in this version, so a tool
+    /// whose interfaces come from two packages fails validation.
     ///
     /// Constant for a given component: every call, on every instance,
-    /// returns the same bytes, computed from nothing the component imports.
-    /// An implementer should import nothing at all.
+    /// returns the same bytes. The provider imports nothing, so nothing it
+    /// could reach can change them.
     ///
-    /// A host bounds the length it accepts, and treats a longer result as
-    /// no docs. It decodes the package and uses its docs only when every
-    /// one of those exported interfaces is in the package under the same
-    /// name, and every function the component exports from them has the
-    /// same parameters, by name and type, and the same result there. Items
-    /// in the package that the component does not export are ignored. On
-    /// any mismatch, or bytes that do not decode, the host uses no doc from
-    /// the package, and offers the tools undocumented or refuses the
-    /// component, as its policy says.
+    /// Every host accepts a package of up to 256 KiB, and none accepts one
+    /// over 1 MiB (1,048,576 bytes); a longer one is invalid. A host uses
+    /// the docs only when each of those exported interfaces is in the
+    /// package under the same name, and each function the component exports
+    /// from them has the same kind, the same parameters in the same order
+    /// with the same names, and the same result there, with types equal all
+    /// the way down, field and case names included. Items in the package
+    /// that the component does not export are ignored. A package that does
+    /// not decode or does not match is invalid: the host uses none of it,
+    /// and by default refuses the component.
     @unstable(feature = agent-tool-documentation)
     wit-package: func() -> list<u8>;
 }
