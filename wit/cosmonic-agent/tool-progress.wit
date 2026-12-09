@@ -5,7 +5,9 @@ package cosmonic:agent@0.4.7;
 /// `tools` serves it too: a host's tool dispatcher, or a bridge such as an
 /// MCP bridge. It is an interface of its own, so a `tools` provider that
 /// does not serve it is unchanged, and an agent that does not import it is
-/// unaffected.
+/// unaffected. A host that dispatches to a provider component exporting
+/// this interface watches that component's calls through it and relays
+/// what it reads as untrusted reports.
 ///
 /// Watching is observation only. `tools.call` stays the one way to run a
 /// call and the one way to cancel it: dropping the pending call requests
@@ -22,27 +24,48 @@ interface tool-progress {
     @unstable(feature = agent-tool-progress)
     use tool-progress-types.{tool-progress};
 
-    /// Follow the progress of one call: the caller's `tools.call` with this
-    /// `tool-call.id`, made just before or just after this watch begins.
+    /// Follow the progress of one attempt of the caller's `tools.call` with
+    /// this `tool-call.id`.
     ///
-    /// Frames arrive in the order the tool reported them, less any the
-    /// implementer dropped or replaced. A slow reader never holds up the
-    /// tool: the implementer keeps at most the latest unread frame for each
-    /// stream, and a later frame replaces it.
+    /// Returns promptly with a registered stream. Any waiting happens on
+    /// the stream, never before this function returns. The caller should
+    /// start `tools.call` first and then watch, without awaiting the call
+    /// in between; a watch started just before the call is tolerated.
     ///
-    /// The stream ends when the call ends. The implementer drops any unread
-    /// frame and ends the stream before the call's result resolves, so no
-    /// frame follows the result. A stream that ends says nothing about how
-    /// the call went; only `call`'s result says that. A call whose tool
-    /// reports nothing, or whose provider cannot report progress, gives a
-    /// stream that ends with the call and carries no frames.
+    /// Binding. The implementer binds the stream, within the caller's own
+    /// scope (its binding, its authenticated caller or session, and the
+    /// id), to the most recent attempt with that id:
     ///
-    /// When no call with this id is running, the implementer waits a
-    /// bounded time for one to start, then ends the stream with no frames.
-    /// It treats an id the caller has not used with the `tools` this
-    /// implementer serves the same way, so a watch reveals nothing about
-    /// anyone else's calls. A retry with the same id is a new attempt: a
-    /// stream follows one attempt, so watch again to follow the retry.
+    /// - An attempt that was made and has not ended, including one waiting
+    ///   for approval or dispatch: the stream follows it.
+    /// - An attempt that ended within a window the implementer remembers:
+    ///   the stream ends at once, with no frames.
+    /// - No attempt: the stream waits a short grace period, set by the
+    ///   implementer, for one to be made, then ends with no frames.
+    ///
+    /// A bound stream never moves to another attempt, so a retry needs a
+    /// new watch started after the retry is made. A caller makes attempts
+    /// that reuse an id one after another; if two run at once, the id is
+    /// ambiguous, and a stream not yet bound ends with no frames. Only the
+    /// caller that made the call may watch it. Knowing an id grants
+    /// nothing, and a watch reveals nothing about anyone else's calls.
+    ///
+    /// Delivery. The stream starts with the latest frame accepted for the
+    /// attempt, if any, then carries later frames in the order the tool
+    /// reported them, less any the implementer dropped or replaced. There
+    /// is no history beyond that one frame, and nothing is kept once the
+    /// attempt ends. A slow reader never holds up the tool: the implementer
+    /// keeps at most the latest unread frame for each stream.
+    ///
+    /// Ending. Before the call's result resolves, the implementer stops
+    /// writing, cancels any delivery in flight, discards frames it still
+    /// holds, and ends the stream. A frame a read had already taken may
+    /// still reach the caller after it sees the result, so a caller
+    /// discards progress it reads once it has the result, and drops the
+    /// stream when `tools.call` resolves. A stream that ends says nothing
+    /// about how the call went; only `call`'s result says that. A call
+    /// whose tool reports nothing gives a stream that ends with the call
+    /// and carries no frames.
     ///
     /// The implementer bounds how many streams a caller holds open at once.
     /// Past that bound, the stream it returns ends with no frames.
