@@ -34,7 +34,7 @@ and [the spawn pages](../subagents/README.md) cover the session tree this builds
 | What is a message? | Plain text, at most 4 KiB by default. No JSON envelope, no attachments, and no fields the sender fills in beyond the body. |
 | How is it read? | `receive(after, max, wait)` returns the messages numbered above `after`, and waits up to `wait` when there are none. While it waits the session makes no model call. |
 | What if the reader restarts? | It passes the last number it recorded, and gets every later message again. |
-| What if a mailbox is full? | `send` fails at once with `inbox-full`. It never waits. |
+| What if a mailbox is full? | `send` fails at once with `mailbox-full`. It never waits. |
 | What can a message do? | Nothing but be read. It cannot approve, grant, or raise a budget. |
 | What does stopping do? | Reads waiting in the stopped subtree end `stopping`, sends from or into it are refused, and its mailboxes are emptied. A person's "stop all" does this to the whole tree, the root included. |
 
@@ -102,7 +102,7 @@ for example when a parent forwards what its own parent wrote.
 | Limit | Default | Hard maximum | What the caller sees |
 | --- | --- | --- | --- |
 | Body size | 4 KiB | 16 KiB | `too-large` with the limit |
-| Unread messages per mailbox | 64 | 256 | `inbox-full` to the sender |
+| Unread messages per mailbox | 64 | 256 | `mailbox-full` to the sender |
 | Messages a session may send over its life, forwards included | 256 | | `over-limit` with the limit |
 | `receive` wait | 60 seconds | | the call returns an empty list |
 

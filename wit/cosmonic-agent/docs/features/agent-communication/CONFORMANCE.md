@@ -127,7 +127,7 @@ No function takes a sender, and nothing in a body changes the stamp.
 5. The recipient's subtree is not being stopped, or `stopping`.
 6. Policy, if any, allows the message, or `denied`.
 7. The caller is under its send limit, or `over-limit` with the limit.
-8. The recipient's mailbox has room, or `inbox-full`.
+8. The recipient's mailbox has room, or `mailbox-full`.
 
 A refused send queues nothing and does not count against the send limit.
 
@@ -185,7 +185,7 @@ Nothing orders messages across mailboxes.
 
 A mailbox holds at most a bounded number of unread messages: messages numbered above the reader's acknowledged cursor (6.3).
 The bound is 64 unless an operator sets another, and never more than 256 whatever is set (section 11).
-At the default the 65th is refused `inbox-full`.
+At the default the 65th is refused `mailbox-full`.
 
 ### 6.3 The cursor
 
@@ -281,7 +281,7 @@ including when the sender is the parent.
 
 ### 9.3 What peers learn
 
-A session learns its peers' names, the bodies sent to it, and, from `inbox-full`, that a peer has 64 unread messages.
+A session learns its peers' names, the bodies sent to it, and, from `mailbox-full`, that a peer has 64 unread messages.
 It learns nothing of a peer's reach, budget, status, or conversation, and nothing of sessions that are not its peers,
 except that a forwarded message's first writer was `outside`.
 
@@ -389,11 +389,11 @@ Ask for `mailbox` from a caller that lacks it, or with a `structured-only` outpu
 ### 12.4 Bounded, and never waiting
 
 Send 64 messages to a subagent that does not read: all are queued.
-Send a 65th: `inbox-full` at once, with nothing queued and no charge to the send limit.
+Send a 65th: `mailbox-full` at once, with nothing queued and no charge to the send limit.
 The subagent reads past the first: the next send is queued.
 Send a body one byte over the limit: `too-large` with the limit. Send an empty body: `invalid`.
 Configure a body size and a mailbox bound far above their hard maximums: a body of 16 KiB is queued and one byte more is `too-large` with 16 KiB,
-and the 257th unread message is `inbox-full`.
+and the 257th unread message is `mailbox-full`.
 
 ### 12.5 Waiting and the cursor
 
