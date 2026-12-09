@@ -1,0 +1,37 @@
+package cosmonic:agent@0.4.7;
+
+/// The power to report how a tool call is going, for a person to see.
+/// Imported by a typed tool, which calls `report` while one of its own
+/// exported functions is running. The tool's signatures stay as they are,
+/// and progress is never part of what a function returns, so a typed tool
+/// still takes and returns no stream or future.
+///
+/// Write-only: the tool reads nothing back, and learns nothing about who,
+/// if anyone, is watching. It is a small power, text a person may see, and
+/// a host lists it among the tool's grants like any other import.
+///
+/// The implementer attributes each report to the call the component is
+/// serving when it reports. When it cannot tell which call a report
+/// belongs to, such as one of several calls running at once on one
+/// instance, or a report made while the component serves no call, it drops
+/// the report rather than guess. A report made after the call's function
+/// has returned is dropped.
+///
+/// Reporting never holds up the tool. The implementer keeps at most the
+/// latest report for each call and may drop, merge, or shorten any report
+/// (see `tool-progress-types`). Reporting never extends the call's deadline
+/// and never keeps it running.
+///
+/// Unstable behind `agent-tool-progress`, which needs no other feature.
+/// The shape may change before it is marked `@since`.
+@unstable(feature = agent-tool-progress)
+interface tool-reporting {
+    @unstable(feature = agent-tool-progress)
+    use tool-progress-types.{tool-progress};
+
+    /// Report how the call this component is serving is going. Returns
+    /// promptly whether or not anyone is watching, and never waits for a
+    /// reader. A malformed report is ignored, and no report fails the call.
+    @unstable(feature = agent-tool-progress)
+    report: async func(progress: tool-progress);
+}

@@ -74,14 +74,17 @@ jobs:
             # reference to it in file-name order, so a file behind a later
             # feature must sort after the files of the features it needs
             # (session-mailbox.wit after run-types.wit).
-            # agent-tool-documentation needs nothing else.
+            # agent-tool-documentation and agent-tool-progress need nothing
+            # else. The last line enables every feature at once.
             feature-sets: >-
               agent-run
               agent-tool-loading
               agent-tool-documentation
+              agent-tool-progress
               agent-run,agent-session-status
               agent-run,agent-session-status,agent-tool-loading,agent-spawn
               agent-run,agent-session-status,agent-tool-loading,agent-spawn,agent-swarm
+              agent-run,agent-session-status,agent-tool-loading,agent-spawn,agent-swarm,agent-tool-documentation,agent-tool-progress
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
