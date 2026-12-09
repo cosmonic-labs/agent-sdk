@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.6;
+package cosmonic:agent@0.4.7;
 
 /// The caller may start subagent sessions and drive them: send them
 /// input, wait for results, cancel and end them. Unstable behind

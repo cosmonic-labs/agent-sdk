@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.6;
+package cosmonic:agent@0.4.7;
 
 /// Types shared by `session-tree` and `spawn`. No functions:
 /// importing it grants nothing. Unstable behind `agent-spawn`, which also
