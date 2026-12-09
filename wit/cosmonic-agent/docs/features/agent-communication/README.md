@@ -20,8 +20,9 @@ flowchart TD
 
 The implementer routes every message. There is no shared board and no model in the middle.
 This page explains the model. [SPEC.md](SPEC.md) specifies the design and why it is what it is,
+and lists [what this version leaves out](SPEC.md#5-not-in-this-version).
 [CONFORMANCE.md](CONFORMANCE.md) says what a host and an implementer must do,
-and [the spawn pages](../subagents/README.md) cover the session tree this builds on.
+and [the subagents pages](../subagents/README.md) cover the session tree this builds on.
 
 ## The model in one page
 
@@ -151,7 +152,7 @@ world researcher {
 `agent-swarm` needs `agent-spawn`, and `agent-spawn` needs `agent-run`, `agent-session-status`, and `agent-tool-loading`,
 because its types use theirs. The five together are the smallest set that resolves:
 for wit-bindgen, `features: ["agent-run", "agent-session-status", "agent-tool-loading", "agent-spawn", "agent-swarm"]`.
-The interface is named for what it gives a session, a mailbox; "swarm" is the name of what you build with it and `spawn`.
+The interface is named `mailbox` because that is what it gives a session; "swarm" is the name of what you build with it and `spawn`.
 It may change in any patch release, so pin the exact version.
 
 | File | Contents |

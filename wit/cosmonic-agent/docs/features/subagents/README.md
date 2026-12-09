@@ -1,4 +1,4 @@
-# Spawn and tool loading
+# Subagents: spawn and tool loading
 
 An agent often needs to load tools or spawn additional agents.
 These interfaces support both needs.

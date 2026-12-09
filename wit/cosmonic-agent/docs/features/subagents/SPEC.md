@@ -1,6 +1,6 @@
-# Spawn and tool loading: specification
+# Subagents: specification
 
-The design of `tool-discovery`, `tool-loading`, `session-tree` and `spawn`, and the reason for each decision in it,
+The design of `tool-discovery`, `tool-loading`, `session-tree`, and `spawn`, and the reason for each decision in it,
 for people implementing them or reviewing the interfaces.
 The WIT comments say what a caller can rely on;
 [CONFORMANCE.md](CONFORMANCE.md) says what a host and an implementer must do;

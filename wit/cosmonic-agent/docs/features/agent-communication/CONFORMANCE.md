@@ -6,7 +6,7 @@ The WIT comments say what a caller can observe and rely on; this page says how t
 Everything is unstable.
 
 `mailbox` builds on the session tree, so this page builds on
-[the spawn conformance page](../subagents/CONFORMANCE.md), cited below as "spawn" with a section number.
+[the subagents conformance page](../subagents/CONFORMANCE.md), cited below as "spawn" with a section number.
 The two parties are the ones named there: **the host**, which deploys workloads and binds sessions to them,
 and **an implementer**, which serves the interface.
 An implementer of `mailbox` is the implementer of `spawn` for the same tree, or shares its records:

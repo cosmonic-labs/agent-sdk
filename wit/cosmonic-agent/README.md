@@ -5,7 +5,7 @@ run on any host that serves it. It holds the interfaces an agent component uses
 to call models, call tools and keep a durable conversation, and the export a
 host uses to hand it work. The host decides what each of those reaches, so the
 agent never holds an endpoint or a credential. This page is the design note for
-the package: how the pieces fit, and what a host, an agent or a tool author can
+the package: how the pieces fit, and what a host, an agent, or a tool author can
 rely on. The `.wit` files are the contract;
 [`world.wit`](world.wit) lists the worlds, and
 [docs/migrating-to-0.4.md](docs/migrating-to-0.4.md) lists what changed from
@@ -43,8 +43,8 @@ allow.
 
 - **Writing an agent:** target the `agent` world, or `runnable-agent` to be
   driven through `run`. Read [Running an agent](#running-an-agent) and
-  [What an agent sees](#what-an-agent-sees). To load tools or start subagent
-  agents while it works, see [docs/features/subagents](docs/features/subagents/README.md); to let
+  [What an agent sees](#what-an-agent-sees). To load tools or start subagents
+  while it works, see [docs/features/subagents](docs/features/subagents/README.md); to let
   those subagents exchange messages, see [docs/features/agent-communication](docs/features/agent-communication/README.md).
 - **Writing a tool:** read
   [What makes a component a tool](#what-makes-a-component-a-tool), then export
