@@ -1,0 +1,7 @@
+package local:documented;
+
+let tool = new local:tool { ... };
+let docs = new local:docs {};
+
+export tool...;
+export docs...;
