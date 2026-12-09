@@ -52,11 +52,14 @@ allow.
   elsewhere, such as an MCP server. To carry your tool's descriptions inside
   its component, see
   [docs/features/tool-documentation](docs/features/tool-documentation/README.md).
+  To report how a long call is going, see
+  [docs/features/tool-progress](docs/features/tool-progress/README.md).
 - **Implementing a host:** the `.wit` files are the contract. Read
   [Running an agent](#running-an-agent), [Session status](#session-status) and
   [Versioning](#versioning), and for the unstable discovery, loading and spawn
   interfaces, [the conformance requirements](docs/features/subagents/CONFORMANCE.md), with
-  [those for `mailbox`](docs/features/agent-communication/CONFORMANCE.md).
+  [those for `mailbox`](docs/features/agent-communication/CONFORMANCE.md) and
+  [those for tool progress](docs/features/tool-progress/CONFORMANCE.md).
 
 ## Running an agent
 
@@ -113,7 +116,8 @@ the original size.
 
 A component becomes a tool by exporting its own interface: it is a **typed
 tool**. It exports nothing from `cosmonic:agent` except, optionally,
-`tool-documentation`, which is metadata and never a tool. For example, a `github`
+`tool-documentation`, which is metadata and never a tool. It may import
+`tool-reporting` to report progress (see [Tool progress](#tool-progress)). For example, a `github`
 package might have `pulls` and `issues` interfaces. A host that serves `tools`
 offers its functions to the agent and translates between JSON and the WIT
 types. The same component can be imported directly by code that wants the
@@ -193,6 +197,22 @@ and [conformance](docs/features/subagents/CONFORMANCE.md) requirements.
 a parent and the subagents it chose each hold a mailbox, and exchange plain-text messages while they run.
 The implementer routes every message and stamps its sender, and no message carries authority.
 See [docs/features/agent-communication](docs/features/agent-communication/README.md) and its [conformance](docs/features/agent-communication/CONFORMANCE.md) requirements.
+
+### Tool progress
+
+`tool-progress` and `tool-reporting` (unstable behind `agent-tool-progress`,
+which needs no other feature) let a long tool call say how it is going, for a
+person to see. A typed tool imports `tool-reporting` and calls `report` while
+its own function is still running, so its signatures do not change. An agent
+imports `tool-progress` beside `tools` and calls `watch-progress` with a call's
+id. `tools.call` stays the only way to run and to cancel a call, and `tools`
+itself is unchanged. Each frame is a snapshot holding a short message, a
+count, or both, and a host may drop or merge frames. The stream ends before the call's result
+resolves. Progress is untrusted text the tool wrote: it is shown only as plain
+text, never journaled, and never shown to the model. See
+[docs/features/tool-progress](docs/features/tool-progress/README.md), its
+[specification](docs/features/tool-progress/SPEC.md), and its
+[conformance](docs/features/tool-progress/CONFORMANCE.md) requirements.
 
 ## Session status
 
@@ -285,8 +305,8 @@ hosts and agents adopt it.
   the host serves, are additive.
 - Published artifacts never change. Interfaces that may still move are behind
   `@unstable` features (`agent-run`, `agent-session-status`,
-  `agent-tool-loading`, `agent-spawn`, `agent-swarm`, and
-  `agent-tool-documentation` today). An unstable item can change
+  `agent-tool-loading`, `agent-spawn`, `agent-swarm`,
+  `agent-tool-documentation`, and `agent-tool-progress` today). An unstable item can change
   shape in any patch release, and no compatibility holds across patches for
   it, so a consumer of an unstable feature pins the exact version.
 - `agent-run` and `agent-tool-loading` can each be enabled on their own.
@@ -296,8 +316,9 @@ hosts and agents adopt it.
   `agent-swarm`. CI checks each of these combinations. A stable item
   cannot use an unstable one, so features stabilize in that order:
   `agent-run`, then `agent-session-status` and `agent-tool-loading`, then
-  `agent-spawn`, then `agent-swarm`. `agent-tool-documentation` needs no
-  other feature and can stabilize on its own.
+  `agent-spawn`, then `agent-swarm`. `agent-tool-documentation` and
+  `agent-tool-progress` each need no other feature and can stabilize on
+  their own.
 - Versions never contain "draft".
 
 ### Catch-all cases
