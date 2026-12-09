@@ -14,9 +14,8 @@ package cosmonic:agent@0.4.7;
 /// Each `report` is a snapshot of the whole display, not a delta: it
 /// replaces the whole report before it for the same call attempt, so a
 /// field that is `none` clears what that field showed, and a report with
-/// neither field clears the display. Whoever drops or merges
-/// frames picks whole reports and never combines fields from different
-/// ones. A missing frame is normal and never means the work stalled. An
+/// neither field clears the display. Whoever drops or replaces frames
+/// keeps whole reports and never combines fields from different ones. A missing frame is normal and never means the work stalled. An
 /// `other` frame never replaces what a `report` showed.
 ///
 /// Every string in a frame (the message, the unit, and an `other` name) is
@@ -61,7 +60,7 @@ interface tool-progress-types {
     }
 
     /// One report on how a call is going: a message, a count, or both. They
-    /// travel in one frame so that dropping or merging frames never
+    /// travel in one frame so that dropping or replacing frames never
     /// separates a message from the count it describes. A report replaces
     /// the whole display: `none` in a field clears it, and a report with
     /// neither clears the display.
@@ -80,9 +79,10 @@ interface tool-progress-types {
         /// A report on how the call is going.
         report(tool-progress-report),
         /// A kind of progress this version does not name, by its kebab-case
-        /// name, which is never empty. A receiver ignores the frame, and an
-        /// implementer may drop it rather than let it take the place of an
-        /// unread `report`.
+        /// name, which is never empty. A receiver ignores the frame. It
+        /// never replaces a `report`: an implementer holding an unread
+        /// `report` drops the `other` frame, and never retains or replays
+        /// one for a new watcher.
         other(string),
     }
 }
