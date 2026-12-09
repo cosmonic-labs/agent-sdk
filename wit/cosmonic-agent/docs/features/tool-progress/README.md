@@ -44,7 +44,7 @@ Add one import to your tool's world. Your exported functions stay exactly as the
 package my:browser@0.1.0;
 
 world browser {
-    import cosmonic:agent/tool-reporting@0.4.6;
+    import cosmonic:agent/tool-reporting@0.4.7;
     export steps;
 }
 ```
@@ -111,7 +111,7 @@ An agent that only needs results ignores `tool-progress` entirely.
 
 ## Using the unstable feature
 
-**Status: unstable.** These interfaces are part of `cosmonic:agent` 0.4.6, behind the `agent-tool-progress` feature,
+**Status: unstable.** These interfaces are part of `cosmonic:agent` 0.4.7, behind the `agent-tool-progress` feature,
 which needs no other feature: for wit-bindgen or `wasm-tools`, `features: ["agent-tool-progress"]`.
 They may change in any patch release, so pin the exact version.
 
