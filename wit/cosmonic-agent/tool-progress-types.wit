@@ -1,0 +1,78 @@
+package cosmonic:agent@0.4.7;
+
+/// What a running tool call says about itself while it works, for a person
+/// to see. No functions, and it uses no other interface, so importing it
+/// grants nothing and brings nothing else from `cosmonic:agent` with it. A
+/// typed tool that reports progress imports this and `tool-reporting`, and
+/// nothing more from this package.
+///
+/// Progress is for display only. It is never the call's result: a model
+/// reads only the terminal `tool-response`, or a typed tool's return value,
+/// and nobody writes progress to the session journal or into
+/// `agent.op-result.v1`, so a reopened conversation shows none.
+///
+/// Each frame is a snapshot of the call's progress, not a delta: it
+/// replaces the frame before it for the same call. So any frame may be
+/// dropped, or replaced by a later one before anyone reads it, without
+/// losing meaning. A missing frame is normal and never means the work
+/// stalled.
+///
+/// Progress is untrusted text the tool wrote, like its output. Whoever
+/// shows it renders it only as plain text, never as markup, a link, host
+/// UI, or an approval prompt, and never parses it to decide anything. It
+/// grants no authority, answers no approval, extends no deadline, and is
+/// no reason to retry. A harness that tells a model a tool is still
+/// running says so in its own words, from facts it measured itself such as
+/// elapsed time, never with the tool's message. Nothing here blocks prompt
+/// injection.
+///
+/// Adding a case to `tool-progress` is a breaking change; until a release
+/// adds one, a new kind arrives as `other`.
+///
+/// Unstable behind `agent-tool-progress`, which needs no other feature.
+/// The shape may change before it is marked `@since`.
+@unstable(feature = agent-tool-progress)
+interface tool-progress-types {
+    /// How far along a call is, in units the tool chooses. Carries the same
+    /// numbers as an MCP progress notification, which may be fractional.
+    ///
+    /// Both numbers are finite and not negative, and `done` does not
+    /// decrease from one frame to the next within a call. A frame that
+    /// breaks this is malformed: whoever receives it ignores that frame and
+    /// never fails the call because of it. `done` equal to `total` never
+    /// means the call has completed; only the call's result says that.
+    @unstable(feature = agent-tool-progress)
+    record tool-progress-count {
+        /// The work finished so far, counted from the start of the call.
+        done: f64,
+        /// All the work, when the tool can tell, and `none` when it cannot.
+        /// A tool may revise it as it learns more.
+        total: option<f64>,
+        /// What is counted, such as "pages", "tests", or "bytes". `none` for
+        /// a plain count, or a fraction of `total`.
+        unit: option<string>,
+    }
+
+    /// One report on how a call is going: a message, a count, or both. They
+    /// travel in one frame so that replacing frames never separates a
+    /// message from the count it describes. A report with neither is valid
+    /// and shows nothing new.
+    @unstable(feature = agent-tool-progress)
+    record tool-progress-report {
+        /// One short line for a person, such as "page 3 of 7 loaded". Keep
+        /// it under 200 characters; a host may shorten a longer one.
+        message: option<string>,
+        /// How far along the call is, when the tool can say.
+        count: option<tool-progress-count>,
+    }
+
+    /// A frame of progress.
+    @unstable(feature = agent-tool-progress)
+    variant tool-progress {
+        /// A report on how the call is going.
+        report(tool-progress-report),
+        /// A kind of progress this version does not name, by its kebab-case
+        /// name, which is never empty. A receiver ignores the frame.
+        other(string),
+    }
+}
