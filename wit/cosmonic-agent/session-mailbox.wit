@@ -1,11 +1,11 @@
 package cosmonic:agent@0.4.6;
 
-/// Communication between the sessions of one session tree: the caller may
-/// exchange plain-text messages with its peers, which are its parent, its
+/// The caller may exchange messages with its peers: its parent, its
 /// siblings, and its own subagents, each only if it holds this power too.
-/// Unstable behind `agent-swarm`, which needs `agent-spawn` and with it the
-/// three features `agent-spawn` needs: peers come from spawning, and a
-/// subagent holds this power only when its parent gave it
+/// This is communication between the sessions of one session tree, in
+/// plain text. Unstable behind `agent-swarm`, which needs `agent-spawn`
+/// and with it the three features `agent-spawn` needs: peers come from
+/// spawning, and a subagent holds this power only when its parent gave it
 /// `agent-power.mailbox`.
 ///
 /// Every session that holds the power has one mailbox. Like `session` and
@@ -58,7 +58,7 @@ interface mailbox {
     @unstable(feature = agent-swarm)
     variant original-sender {
         /// A session the caller can name: its parent, a subagent of its
-        /// parent or one of its own subagents. It need not be one the
+        /// parent, or one of its own subagents. It need not be one the
         /// caller can message.
         peer(peer),
         /// The caller itself: its own message came back to it.
@@ -114,7 +114,7 @@ interface mailbox {
         invalid(option<string>),
         /// The recipient's mailbox holds as many unread messages as it may.
         /// Nothing was queued. Retry after the recipient has read.
-        inbox-full,
+        mailbox-full,
         /// The caller has sent as many messages as its session may, a
         /// limit this carries. It does not lift while the session lives.
         over-limit(u32),
@@ -161,7 +161,7 @@ interface mailbox {
 
     /// The peers the caller can message now: its parent, then its
     /// siblings, then its own subagents, each only if it holds this power,
-    /// has started and has not ended. Siblings and subagents are listed
+    /// has started, and has not ended. Siblings and subagents are listed
     /// oldest first. May be empty.
     @unstable(feature = agent-swarm)
     list-peers: async func() -> result<list<peer>, list-peers-error>;

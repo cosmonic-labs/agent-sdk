@@ -154,7 +154,7 @@ interface spawn {
         /// Load tool components into itself.
         tool-loading,
         /// Hold a mailbox (`mailbox`) and exchange messages with its peers:
-        /// its parent, its siblings and its own subagents, each only if it
+        /// its parent, its siblings, and its own subagents, each only if it
         /// holds this power too. Refused (`invalid`) with a
         /// `structured-only` output, whose point is that the subagent's text
         /// reaches no one. An implementer that does not serve `mailbox`

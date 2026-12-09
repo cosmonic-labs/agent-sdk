@@ -72,7 +72,7 @@ Acknowledging through `after` on the next call adds no function and no second ro
 
 ### 1.8 `send` never waits
 
-A send to a full mailbox fails with `inbox-full`.
+A send to a full mailbox fails with `mailbox-full`.
 If it waited, two sessions sending to each other's full mailboxes would deadlock,
 and a slow reader would hold its senders' runs open.
 The sender's harness decides whether to retry, do other work, or stop.
