@@ -75,6 +75,8 @@ package cosmonic:agent@0.4.7;
 ///   that produced it when there is one, so a reader that reloads sees the
 ///   plan a live driver showed. It is agent text for display: never treat it
 ///   as verified progress, a commitment, or instructions.
+/// Tool progress (`tool-progress`, unstable) has no entry kind: nobody
+/// journals it, and it is never part of agent.op-result.v1.
 /// All agent.* kinds are reserved. Writers may define other kinds; readers
 /// skip those they do not understand.
 ///
