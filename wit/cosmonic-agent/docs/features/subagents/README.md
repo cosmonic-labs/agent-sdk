@@ -26,9 +26,9 @@ and everything a session spends also counts against every session above it,
 so a root's budget bounds its whole tree.
 
 This page explains the model and walks through common tasks.
-[RATIONALE.md](RATIONALE.md) explains why the design is what it is,
+[SPEC.md](SPEC.md) specifies the design and why it is what it is,
 [CONFORMANCE.md](CONFORMANCE.md) says what a host and an implementer must do,
-and [Coordinate subagents with spawn](../../../../docs/guides/coordinating-subagents.md)
+and [Coordinate subagents with spawn](../../../../../docs/guides/coordinating-subagents.md)
 shows how to coordinate several subagents from a parent's code.
 
 ## Glossary
@@ -141,7 +141,7 @@ Each power is its own import, so a component's world says exactly what it may do
 | `tool-loading` | load tool components into itself and set them aside |
 | `session-tree` | read the session tree it belongs to: where it sits, its remaining budget, and the sessions below it (every spawned subagent may) |
 | `spawn` | start subagent sessions and drive them |
-| `mailbox` | exchange plain-text messages with its parent, its siblings, and its own subagents that hold the power too ([docs/peers](../peers/README.md)) |
+| `mailbox` | exchange plain-text messages with its parent, its siblings, and its own subagents that hold the power too ([agent communication](../agent-communication/README.md)) |
 
 Reading the session tree and acting on it are separate powers:
 `session-tree` only reads, and `spawn` is the only power that acts.
@@ -183,7 +183,7 @@ and `structured` parses a run outcome's structured value.
 Strings are passed as `&str` throughout; whether a record is passed by value or by reference
 depends on your bindings' settings, so adjust the few `clone` calls to match.
 For tasks that pass work between several subagents (a pipeline, a review loop, or fan-out and fan-in),
-see [Coordinate subagents with spawn](../../../../docs/guides/coordinating-subagents.md).
+see [Coordinate subagents with spawn](../../../../../docs/guides/coordinating-subagents.md).
 
 ### Find a tool and use it in the same run
 
@@ -397,9 +397,9 @@ its generated `add_to_linker` takes.
 
 | File | Contents |
 | --- | --- |
-| [`tool-component-types.wit`](../../tool-component-types.wit) | Grants, tool component sources and states |
-| [`tool-discovery.wit`](../../tool-discovery.wit) | `tool-discovery` |
-| [`tool-loading.wit`](../../tool-loading.wit) | `tool-loading` |
-| [`spawn-types.wit`](../../spawn-types.wit) | Session state, runs, budgets |
-| [`session-tree.wit`](../../session-tree.wit) | `session-tree` |
-| [`spawn.wit`](../../spawn.wit) | `spawn` and the `subagent` resource |
+| [`tool-component-types.wit`](../../../tool-component-types.wit) | Grants, tool component sources and states |
+| [`tool-discovery.wit`](../../../tool-discovery.wit) | `tool-discovery` |
+| [`tool-loading.wit`](../../../tool-loading.wit) | `tool-loading` |
+| [`spawn-types.wit`](../../../spawn-types.wit) | Session state, runs, budgets |
+| [`session-tree.wit`](../../../session-tree.wit) | `session-tree` |
+| [`spawn.wit`](../../../spawn.wit) | `spawn` and the `subagent` resource |

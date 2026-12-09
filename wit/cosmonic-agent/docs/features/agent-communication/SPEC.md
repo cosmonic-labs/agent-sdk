@@ -1,8 +1,9 @@
-# Peers: rationale
+# Agent communication: specification
 
-Why `mailbox` is shaped the way it is.
+The design of `mailbox`, and the reason for each decision in it:
+its shape, where it departs from the WIT design guidance, what was considered and not adopted, what is still open, and what this version leaves out.
 [README.md](README.md) explains the model and [CONFORMANCE.md](CONFORMANCE.md) says what must hold.
-Section numbers cited as "spawn" refer to [the spawn rationale](../spawn/RATIONALE.md).
+Section numbers cited as "spawn" refer to [the subagents specification](../subagents/SPEC.md).
 
 ## 1. Shape
 
@@ -184,3 +185,15 @@ A parent that wants an idle subagent to act sends it a run.
 - **Across machines.** Durable mailboxes, delivery between hosts, and a retry key.
 - **Quiescence.** Telling a parent that every subagent is waiting on another, so it can stop a stuck team early.
 - **A message log for people.** The audit record is specified; showing messages on a session tree is the host's to design.
+
+## 5. Not in this version
+
+What this version leaves out. Section 3 gives the reasons, and section 4 what may come later.
+
+- **Broadcast.** A sender names one recipient. A broadcast can be added as a new function without breaking anyone.
+- **Groups narrower than a parent's subagents.** Every subagent of one parent that holds the power can message every other.
+  Teams that should not reach each other get a parent each.
+- **Messages across trees, namespaces, or hosts.** A tree lives in one namespace, and peers never leave it.
+- **Durable mailboxes.** On one machine a mailbox lives as long as the implementer's process;
+  see [CONFORMANCE.md](CONFORMANCE.md#1-profile).
+- **Attachments, structured bodies, topics, and reply threading.**

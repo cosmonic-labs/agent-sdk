@@ -4,7 +4,7 @@ What must hold for `tool-discovery`, `tool-loading`, `session-tree` and `spawn`
 beyond the WIT signatures.
 The WIT comments say what a caller can observe and rely on;
 this page says how those promises are kept.
-[RATIONALE.md](RATIONALE.md) says why.
+[SPEC.md](SPEC.md) says why.
 Everything is unstable.
 
 Two parties keep these promises:
@@ -84,7 +84,7 @@ and it passes the original caller through.
 A guest component placed between a caller and the implementer becomes the caller.
 It then acts within its own reach and ceiling, never the original caller's,
 so it cannot widen anything, but it cannot act for the caller either.
-There is no guest-side policy world (see [RATIONALE 4.1](RATIONALE.md#41-virtualization)).
+There is no guest-side policy world (see [SPEC 4.1](SPEC.md#41-virtualization)).
 
 ### 2.6 Who decides
 
@@ -685,7 +685,7 @@ Every spawned subagent may import `session-tree`, whatever powers it was given.
 It reads only the subagent's own place and the sessions below it (11.1),
 so a subagent without `spawn` lists no sessions.
 
-The `mailbox` power gives a subagent a mailbox ([peers conformance](../peers/CONFORMANCE.md)).
+The `mailbox` power gives a subagent a mailbox ([agent communication conformance](../agent-communication/CONFORMANCE.md)).
 It is refused (`invalid`) together with a `structured-only` output,
 and an implementer that does not serve `mailbox` refuses it the same way.
 

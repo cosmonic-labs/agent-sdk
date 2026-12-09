@@ -2,7 +2,7 @@
 
 When several agents work on one task, something has to pass work between them. With [`spawn`](../../wit/cosmonic-agent/spawn.wit), an agent starts subagents (agent sessions of their own), sends each one messages, and collects what each run returns. This guide shows how to coordinate those subagents from the parent's own code, and which choices keep that coordination reliable and cheap.
 
-It assumes you have read [Spawn and tool loading](../../wit/cosmonic-agent/docs/spawn/README.md), which explains subagents, runs, and output shapes. Section numbers below refer to its [CONFORMANCE.md](../../wit/cosmonic-agent/docs/spawn/CONFORMANCE.md).
+It assumes you have read [Spawn and tool loading](../../wit/cosmonic-agent/docs/features/subagents/README.md), which explains subagents, runs, and output shapes. Section numbers below refer to its [CONFORMANCE.md](../../wit/cosmonic-agent/docs/features/subagents/CONFORMANCE.md).
 
 ## The typed relay
 
@@ -47,7 +47,7 @@ The schema is the contract between the root's code and the subagent. Make it sma
 - **Close the object.** Set `required` and `"additionalProperties": false`, so a missing or invented field is a rejected answer rather than a silent default.
 - **Give a field only to the subagent that may use it.** A field that announces something to everyone, such as a new constraint or a change of plan, invites every subagent that has it to announce something. Give it to the one subagent whose job it is.
 
-A string field still carries whatever text the subagent chose. Treat every value as the subagent's words, even one that matches its schema, and see [Read untrusted content in quarantine](../../wit/cosmonic-agent/docs/spawn/README.md#read-untrusted-content-in-quarantine) for a schema with no free text at all.
+A string field still carries whatever text the subagent chose. Treat every value as the subagent's words, even one that matches its schema, and see [Read untrusted content in quarantine](../../wit/cosmonic-agent/docs/features/subagents/README.md#read-untrusted-content-in-quarantine) for a schema with no free text at all.
 
 The subagent's harness asks its model for the shape. Where the model supports it, the provider enforces the schema as the response format, so the answer cannot open with a sentence of prose before the JSON ([Build your own agent harness](building-a-harness.md#when-the-run-has-a-schema)). Prefer such a model for a subagent with a structured shape: a model that is only told the schema in its instructions is more likely to wrap the JSON in text, and every such answer is rejected.
 
@@ -113,7 +113,7 @@ Each subagent names its model in `agent-spec.model-alias`, from the aliases the 
 
 ## Examples
 
-These skeletons are trimmed to their routing. They use `ask`, `say`, and `FIX` from above, and the helpers the [spawn guides](../../wit/cosmonic-agent/docs/spawn/README.md#guides) use (`pinned`, `user`, `Grants::none`, and `Default`). `reply_text` joins the text parts of an outcome's reply, and `rank` orders the confidence enum, highest first. `subagent` builds a `spawn-request` for a role: its component, model alias, instructions, and output shape. Constants such as `BRIEF`, `FINDING`, and `FIX_COVERAGE` are the root's own text and schemas, written like `FIX` and the schemas shown. Every subagent here is spawned with no first run (`None`), and the root's code sends it each message.
+These skeletons are trimmed to their routing. They use `ask`, `say`, and `FIX` from above, and the helpers the [spawn guides](../../wit/cosmonic-agent/docs/features/subagents/README.md#guides) use (`pinned`, `user`, `Grants::none`, and `Default`). `reply_text` joins the text parts of an outcome's reply, and `rank` orders the confidence enum, highest first. `subagent` builds a `spawn-request` for a role: its component, model alias, instructions, and output shape. Constants such as `BRIEF`, `FINDING`, and `FIX_COVERAGE` are the root's own text and schemas, written like `FIX` and the schemas shown. Every subagent here is spawned with no first run (`None`), and the root's code sends it each message.
 
 ### A pipeline with a checker
 

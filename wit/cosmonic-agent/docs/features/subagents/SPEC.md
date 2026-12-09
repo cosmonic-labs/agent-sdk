@@ -1,6 +1,6 @@
-# Spawn and tool loading: rationale
+# Spawn and tool loading: specification
 
-Why `tool-discovery`, `tool-loading`, `session-tree` and `spawn` look the way they do,
+The design of `tool-discovery`, `tool-loading`, `session-tree` and `spawn`, and the reason for each decision in it,
 for people implementing them or reviewing the interfaces.
 The WIT comments say what a caller can rely on;
 [CONFORMANCE.md](CONFORMANCE.md) says what a host and an implementer must do;
@@ -535,7 +535,7 @@ It needs runtime support. Until then, revocation stops the instance (3.26).
 ### 6.3 Goals and swarms
 
 A host-checked "run until done" loop needs a session-level wait and ownership rules.
-Peer messaging is now `mailbox` ([docs/peers](../peers/README.md)):
+Peer messaging is now `mailbox` ([agent communication](../agent-communication/README.md)):
 membership is a power, `agent-power.mailbox`, that a `structured-only` subagent cannot hold.
 A guard against re-sending a subagent that keeps failing,
 and input schemas for catalog agents, are notes for then.

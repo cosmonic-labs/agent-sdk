@@ -44,8 +44,8 @@ allow.
 - **Writing an agent:** target the `agent` world, or `runnable-agent` to be
   driven through `run`. Read [Running an agent](#running-an-agent) and
   [What an agent sees](#what-an-agent-sees). To load tools or start subagent
-  agents while it works, see [docs/spawn](docs/spawn/README.md); to let
-  those subagents exchange messages, see [docs/peers](docs/peers/README.md).
+  agents while it works, see [docs/features/subagents](docs/features/subagents/README.md); to let
+  those subagents exchange messages, see [docs/features/agent-communication](docs/features/agent-communication/README.md).
 - **Writing a tool:** read
   [What makes a component a tool](#what-makes-a-component-a-tool), then export
   a typed interface of your own. Export `tools` only to bridge tools defined
@@ -53,8 +53,8 @@ allow.
 - **Implementing a host:** the `.wit` files are the contract. Read
   [Running an agent](#running-an-agent), [Session status](#session-status) and
   [Versioning](#versioning), and for the unstable discovery, loading and spawn
-  interfaces, [the conformance requirements](docs/spawn/CONFORMANCE.md), with
-  [those for `mailbox`](docs/peers/CONFORMANCE.md).
+  interfaces, [the conformance requirements](docs/features/subagents/CONFORMANCE.md), with
+  [those for `mailbox`](docs/features/agent-communication/CONFORMANCE.md).
 
 ## Running an agent
 
@@ -174,13 +174,13 @@ with the same catalog, approvals and function budget.
 let an agent read the session tree it belongs to and its remaining budget,
 and start named subagents (agent sessions of their own), possibly on other machines.
 A subagent's reach never exceeds its ancestors'.
-See [docs/spawn](docs/spawn/README.md), its [rationale](docs/spawn/RATIONALE.md)
-and [conformance](docs/spawn/CONFORMANCE.md) requirements.
+See [docs/features/subagents](docs/features/subagents/README.md), its [specification](docs/features/subagents/SPEC.md)
+and [conformance](docs/features/subagents/CONFORMANCE.md) requirements.
 
 `mailbox` (unstable behind `agent-swarm`) lets the sessions of one tree communicate:
 a parent and the subagents it chose each hold a mailbox, and exchange plain-text messages while they run.
 The implementer routes every message and stamps its sender, and no message carries authority.
-See [docs/peers](docs/peers/README.md) and its [conformance](docs/peers/CONFORMANCE.md) requirements.
+See [docs/features/agent-communication](docs/features/agent-communication/README.md) and its [conformance](docs/features/agent-communication/CONFORMANCE.md) requirements.
 
 ## Session status
 
