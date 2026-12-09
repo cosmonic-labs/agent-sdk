@@ -113,7 +113,7 @@ the original size.
 
 A component becomes a tool by exporting its own interface: it is a **typed
 tool**. It exports nothing from `cosmonic:agent` except, optionally,
-`documentation`, which is metadata and never a tool. For example, a `github`
+`tool-documentation`, which is metadata and never a tool. For example, a `github`
 package might have `pulls` and `issues` interfaces. A host that serves `tools`
 offers its functions to the agent and translates between JSON and the WIT
 types. The same component can be imported directly by code that wants the
@@ -156,7 +156,7 @@ A host translates typed tools like this:
   when the package matches the component's types exactly.
 - The package reaches the host one of two ways: pinned next to the component
   as a second artifact, or inside the component, from a generated provider
-  that exports `documentation` (unstable behind `agent-tool-documentation`).
+  that exports `tool-documentation` (unstable behind `agent-tool-documentation`).
   A host reads it statically or calls it once at bind, validates it the same
   way, and offers the export as no tool. See
   [docs/features/tool-documentation](docs/features/tool-documentation/README.md),

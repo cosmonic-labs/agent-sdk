@@ -1,11 +1,11 @@
 # Tool documentation: conformance
 
-What must hold for `documentation` beyond the WIT signatures.
+What must hold for `tool-documentation` beyond the WIT signatures.
 [README.md](README.md) explains the model and [SPEC.md](SPEC.md) gives the reasons.
 Everything is unstable.
 
 The two parties are **the host**, which pulls, admits, and binds tool components and builds the tool definitions a model sees,
-and **a provider**, the component that serves `documentation`, usually generated and composed into a typed tool.
+and **a provider**, the component that serves `tool-documentation`, usually generated and composed into a typed tool.
 
 ## At a glance
 
@@ -16,13 +16,13 @@ and **a provider**, the component that serves `documentation`, usually generated
 
 ## 1. Not a tool
 
-A host offers no function of any `cosmonic:agent` interface a component exports as a tool, `documentation` included,
+A host offers no function of any `cosmonic:agent` interface a component exports as a tool, `tool-documentation` included,
 and grants a component nothing because it exports one.
-A host ignores `documentation` on a component that exports no interface outside `wasi:*` and `cosmonic:agent`, such as a bridge that exports `tools`.
+A host ignores `tool-documentation` on a component that exports no interface outside `wasi:*` and `cosmonic:agent`, such as a bridge that exports `tools`.
 
 ## 2. Finding the export
 
-The export is named `cosmonic:agent/documentation@<version>`. A host matches only versions it implements, exactly, because the interface is unstable.
+The export is named `cosmonic:agent/tool-documentation@<version>`. A host matches only versions it implements, exactly, because the interface is unstable.
 
 ## 3. Reading statically
 
@@ -69,7 +69,7 @@ It never adopts the docs of the interfaces that matched and drops the rest.
 ### 6.3 One source per component
 
 A host takes a component's docs from exactly one source.
-For a component that exports `documentation`, that is the export, and the host does not also pin a separate WIT package for it.
+For a component that exports `tool-documentation`, that is the export, and the host does not also pin a separate WIT package for it.
 It never falls back from one source to another at run time.
 
 ### 6.4 Untrusted text
