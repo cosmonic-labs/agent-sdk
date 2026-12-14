@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.7;
+package cosmonic:agent@0.4.8;
 
 /// The power to report how a tool call is going, for a person to see.
 /// Imported by a typed tool, which calls `report` while one of its own
