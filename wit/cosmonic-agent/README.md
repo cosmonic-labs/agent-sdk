@@ -8,7 +8,8 @@ agent never holds an endpoint or a credential. This page is the design note for
 the package: how the pieces fit, and what a host, an agent, or a tool author can
 rely on. The `.wit` files are the contract;
 [`world.wit`](world.wit) lists the worlds, and
-[docs/migrating-to-0.4.md](docs/migrating-to-0.4.md) lists what changed from
+[docs/migrating-to-0.5.md](docs/migrating-to-0.5.md) lists what changed from
+0.4, and [docs/migrating-to-0.4.md](docs/migrating-to-0.4.md) what changed from
 0.3.0.
 
 ## Two sides of an agent
@@ -299,7 +300,8 @@ hosts and agents adopt it.
 
 - A breaking change bumps the minor version (0.4.0 to 0.5.0). Adding a case to
   a variant, a field to a record or a function to an interface a guest exports
-  (`tools`, `run`) is breaking for compiled consumers.
+  (`tools`, `run`) is breaking for compiled consumers, and so is turning an
+  enum into a variant, as 0.5.0 did to `effort`.
 - An additive change bumps the patch version (0.4.0 to 0.4.1) and carries
   `@since` for the new items. New interfaces, and new functions on interfaces
   the host serves, are additive.
@@ -335,10 +337,10 @@ it carries depends on what the variant is:
   logs and never parses.
 
 This follows WASI 0.3, whose error codes carry `option<string>` and whose
-`wasi:http` method and scheme carry `string`. The released 0.4 types predate
-the split and use `other(string)` everywhere; their error variants move to
-`other(option<string>)` at the next breaking release, and their other
-variants keep `other(string)`. `finish` is the one released variant whose
+`wasi:http` method and scheme carry `string`. The types released in 0.4 predate
+the split and use `other(string)` everywhere. 0.5.0 left them as they were;
+their error variants move to `other(option<string>)` at a later breaking
+release, and their other variants keep `other(string)`. `finish` is the one released variant whose
 `other` carries text the agent wrote; wherever that text could reach someone
 it should not, such as a subagent's status shown to its parent, the implementer
 replaces it with an empty string.

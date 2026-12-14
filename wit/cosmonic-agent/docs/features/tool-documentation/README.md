@@ -73,7 +73,7 @@ wasm-tools component targets --features agent-tool-documentation \
   <cosmonic-agent.wasm> dist/docs-provider.wasm --world tool-documentation-provider
 ```
 
-`<cosmonic-agent.wasm>` is the published `cosmonic:agent` 0.4.8 binary package,
+`<cosmonic-agent.wasm>` is the published `cosmonic:agent` 0.5.0 binary package,
 or `dist/agent.wasm` after `node .github/scripts/wit/build.mjs wit/cosmonic-agent agent` in this repository.
 The last command checks that the provider conforms to the `tool-documentation-provider` world.
 It does not check the provider's internal shape; step 4 does.
@@ -105,7 +105,7 @@ node .github/scripts/wit/tool-documentation.mjs verify dist/tool.documented.wasm
 ```
 
 It prints `"status":"ok"` with the package's offset and length.
-`wasm-tools component wit dist/tool.documented.wasm` lists the tool's own exports, unchanged, and `export cosmonic:agent/tool-documentation@0.4.8;`.
+`wasm-tools component wit dist/tool.documented.wasm` lists the tool's own exports, unchanged, and `export cosmonic:agent/tool-documentation@0.5.0;`.
 Its imports are the tool's imports, unchanged: the provider adds none.
 
 **What it costs.** The provider is the package plus about 200 bytes, and composing it in adds a little over 5 KiB more.
@@ -150,7 +150,7 @@ What changes is that the host fetches one artifact, under one credential, with o
 
 ## Using the unstable feature
 
-**Status: unstable.** `tool-documentation` is part of `cosmonic:agent` 0.4.8, behind the `agent-tool-documentation` feature,
+**Status: unstable.** `tool-documentation` is part of `cosmonic:agent` 0.5.0, behind the `agent-tool-documentation` feature,
 which needs no other feature: for wit-bindgen or `wasm-tools`, `features: ["agent-tool-documentation"]`.
 It may change in any patch release, so pin the exact version. The provider needs no bindings at all.
 
