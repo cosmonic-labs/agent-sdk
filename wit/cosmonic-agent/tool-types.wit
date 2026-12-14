@@ -3,7 +3,7 @@ package cosmonic:agent@0.5.0;
 /// Tool definitions, responses, and errors shared by tool callers and tool
 /// providers. Function-less: importing it gives no permission, so a provider that
 /// exports `tools` imports only these types, not the power to call tools.
-@since(version = 0.4.0)
+@since(version = 0.5.0)
 interface tool-types {
     use inference-types.{json, tool-output, tool-input};
 
@@ -85,7 +85,20 @@ interface tool-types {
         is-error: bool,
     }
 
+    /// A deadline that elapsed on a tool call, as the host that enforced it
+    /// reports it.
+    @since(version = 0.5.0)
+    record timeout {
+        /// The deadline that elapsed, in milliseconds.
+        deadline-ms: u64,
+        /// Guidance for the model on how to retry within the limit, such as
+        /// asking for less in one call or paging through results. With
+        /// `none`, the harness words the timeout for the model itself.
+        hint: option<string>,
+    }
+
     /// This attempt did not start tool execution and produced no tool effects.
+    @since(version = 0.5.0)
     variant dispatch-error {
         /// No tool by that name.
         unknown-tool(string),
@@ -97,19 +110,21 @@ interface tool-types {
         /// A grantor (a person, policy, or an auditor) refused execution.
         denied(string),
         cancelled,
-        timed-out,
+        /// The deadline elapsed before execution could start.
+        timed-out(timeout),
         /// Diagnostic detail; never parse it to determine dispatch state.
         other(string),
     }
 
     /// No terminal tool response was obtained; effects may have occurred.
+    @since(version = 0.5.0)
     variant outcome-error {
         /// The provider or connection failed after dispatch may have occurred.
         upstream(string),
         /// Cancellation was requested; execution may continue.
         cancelled,
         /// The execution deadline elapsed; execution may continue.
-        timed-out,
+        timed-out(timeout),
         /// Diagnostic detail; never parse it to determine effects.
         other(string),
     }
