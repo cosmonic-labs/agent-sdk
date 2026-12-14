@@ -276,13 +276,17 @@ interface inference-types {
     }
 
     /// Requested effort. Providers report adaptation when mapping to a coarser scale.
-    enum effort {
+    variant effort {
         minimal,
         low,
         medium,
         high,
         xhigh,
         maximum,
+        /// A level under the name the model or provider gives it, such as
+        /// `pro`, for one this list does not have yet. A provider that does
+        /// not know the name reports the option ignored.
+        other(string),
     }
 
     variant response-format {
