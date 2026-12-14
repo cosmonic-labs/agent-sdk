@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.7;
+package cosmonic:agent@0.4.8;
 
 /// What a running tool call says about itself while it works, for a person
 /// to see. No functions, and it uses no other interface, so importing it

@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url";
 export const INTERFACE = "cosmonic:agent/tool-documentation";
 // The cosmonic:agent version this script writes. A test checks it against the
 // package declaration in wit/cosmonic-agent.
-export const VERSION = "0.4.7";
+export const VERSION = "0.4.8";
 export const EXPORT_NAME = `${INTERFACE}@${VERSION}`;
 
 // 1 MiB is 1,048,576 bytes. No host accepts a longer package, and every host

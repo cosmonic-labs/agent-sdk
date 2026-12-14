@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.7;
+package cosmonic:agent@0.4.8;
 
 /// Follow the progress of the tool calls the caller makes through `tools`.
 /// An agent imports it beside `tools`, and whatever serves the agent's

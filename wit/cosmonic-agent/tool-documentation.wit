@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.7;
+package cosmonic:agent@0.4.8;
 
 /// The documentation of a typed tool, carried inside the tool's own
 /// component. Unstable behind `agent-tool-documentation`.
