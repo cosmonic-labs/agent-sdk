@@ -395,7 +395,7 @@ Using reach also matches how a component is admitted (3.3), so one rule decides 
 
 ### 3.29 A root's budget has `spawn-budget`'s items, and the operator sets it
 
-A root's budget is the seven items of `spawn-budget` under the same names, set by the operator (CONFORMANCE 2.10).
+A root's budget is the seven items of `spawn-budget` other than `max-duration`, under the same names, set by the operator (CONFORMANCE 2.10).
 A parent caps each subagent, and the operator stands where a root's parent would,
 so one vocabulary covers every session in the tree and an operator learns it once.
 The tree-wide limits that already had defaults (runs in progress, live subagents, subagents spawned)
@@ -406,11 +406,12 @@ Each item bounds what its name says at the top of the tree:
 - **Tokens, spawns, concurrent runs, and live subagents are totals over the whole tree,**
   as they are over a subagent's subtree.
 - **Runs and steps per run cover the root's own session,** as a subagent's cover its own.
-- **Duration is active time, and spending it halts.**
-  A subagent's `max-duration` is a lifetime from admission that ends it.
+- **Active time halts, and a root has no lifetime.**
+  `max-active-time` counts time during which some run in the subtree is in progress, and spending it halts.
+  A subagent's `max-duration` is a separate lifetime from admission, idle or not, that ends it.
   A root is often a conversation a person returns to for weeks,
   so a lifetime would end it while idle, and ending would discard a conversation that raising the budget could resume.
-  The WIT already says a root's time is on the active-time clock (`remaining-spawn-budget`).
+  A root therefore takes `max-active-time` and no `max-duration`.
 
 Depth is not a `spawn-budget` item and stays operator policy with a default (CONFORMANCE 10.9).
 
@@ -466,7 +467,7 @@ The per-call cap still matters to the tree: it is the output the broker reserves
 
 ### 3.33 Every limit that can refuse has a remaining figure
 
-`remaining-spawn-budget` reports spawns, runs in progress, and live subagents beside tokens, time, and runs,
+`remaining-spawn-budget` reports spawns, runs in progress, and live subagents beside tokens, active time, wall-clock time, and runs,
 for the caller and, coarsely, for its tightest ancestor.
 A root reads its budget through the same `get-lineage` as any session, and no function reports the configured values:
 a guest plans against what is left, and the configuration is the operator's.

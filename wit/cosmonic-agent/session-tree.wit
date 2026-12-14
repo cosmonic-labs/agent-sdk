@@ -23,9 +23,10 @@ interface session-tree {
         /// How far below its root it sits: 0 for a root, 1 for a root's
         /// subagent.
         depth: u32,
-        /// What it has left under its own budget (tokens, time, runs,
-        /// spawns, runs in progress and live subagents), and what its
-        /// tightest ancestor has left of each but runs.
+        /// What it has left under its own budget (tokens, active time,
+        /// wall-clock time, runs, spawns, runs in progress and live
+        /// subagents), and what its tightest ancestor has left of each but
+        /// runs.
         remaining: remaining-spawn-budget,
     }
 

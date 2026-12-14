@@ -262,7 +262,7 @@ The keys are the `spawn-budget` field names behind the prefix `root-budget-`:
 
 ```yaml
 root-budget-max-total-tokens: "2000000"
-root-budget-max-duration: "8h"
+root-budget-max-active-time: "8h"
 root-budget-max-spawns: "40"
 root-budget-max-concurrent-runs: "8"
 ```
@@ -271,7 +271,7 @@ What happens:
 
 - Tokens, spawns, concurrent runs, and live subagents are totals over the whole tree, the root's own share included.
   `root-budget-max-runs` and `root-budget-max-steps-per-run` cover the root's own session.
-- `root-budget-max-duration` counts active time: time during which at least one run in the tree is in progress,
+- `root-budget-max-active-time` counts active time: time during which at least one run in the tree is in progress,
   counted once however many overlap, and not while a subagent waits to be admitted.
   When either budget is spent, the tree is halted, and nothing is ended.
   A token halt lifts when released reservations make room or the budget is raised.
@@ -286,7 +286,9 @@ What happens:
 - A root that can call a model needs a token budget, from its binding or from a default the operator set for the host.
   Without one it is refused. The other items fall back to defaults.
 - Lowering a budget on a live tree stops nothing: work under way finishes, and only new requests meet the new value.
-- The agent reads what is left with `session-tree.get-lineage`: tokens, time, runs, spawns, runs in progress, and live subagents.
+- A root has no `max-duration`. A subagent can have both: `max-active-time` halts it like the tree's,
+  and `max-duration` ends it once that much wall-clock time has passed since admission, idle or not.
+- The agent reads what is left with `session-tree.get-lineage`: tokens, active time, wall-clock time, runs, spawns, runs in progress, and live subagents.
   It can never set or raise its own budget.
 
 CONFORMANCE 2.10 has the full table, formats, and rules.

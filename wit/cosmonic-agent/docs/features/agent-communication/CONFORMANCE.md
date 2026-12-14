@@ -257,8 +257,8 @@ An implementer that drops an ended session's mailbox keeps a mark of the end for
 Count each model call a session makes against its token budget and every ancestor's (spawn 10.1),
 with whatever messages its harness put in the prompt.
 There is no message budget beyond the send limit (5.5) and the mailbox bound (6.2).
-A waiting `receive` spends no tokens. It does not pause the session's `max-duration` or its root's active time
-while a run is in progress.
+A waiting `receive` spends no tokens. It does not pause the session's `max-duration`,
+or the active time counted against its own or an ancestor's `max-active-time` while a run is in progress.
 
 ## 9. Authority
 

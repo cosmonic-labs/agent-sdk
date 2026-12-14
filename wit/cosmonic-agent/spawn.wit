@@ -116,7 +116,7 @@ interface spawn {
     /// ancestor too.
     ///
     /// Zero is accepted in `max-spawns` and `max-live-subagents`, where it
-    /// means the subagent may not spawn. In the other five fields a zero
+    /// means the subagent may not spawn. In the other six fields a zero
     /// would leave a subagent that can never take a run or make a model
     /// call, so `spawn` answers `invalid`.
     ///
@@ -134,7 +134,14 @@ interface spawn {
         max-steps-per-run: option<u32>,
         /// Prompt plus completion tokens across the subagent's subtree.
         max-total-tokens: option<u64>,
-        /// Time from admission; passing it ends the subagent and its subtree.
+        /// Active time across the subagent's subtree: time during which at
+        /// least one run in it is in progress, counted once however many
+        /// overlap, and never while the subagent waits to be admitted.
+        /// Spending it halts the subagent and its subtree, as
+        /// `exhausted(max-active-time)`, until it is raised.
+        max-active-time: option<duration>,
+        /// Wall-clock time from admission, idle or not. Passing it ends the
+        /// subagent and its subtree, as `exhausted(max-duration)`.
         max-duration: option<duration>,
         /// Subagents its subtree may spawn in all. Zero: it may not spawn.
         max-spawns: option<u32>,
