@@ -8,8 +8,7 @@ agent never holds an endpoint or a credential. This page is the design note for
 the package: how the pieces fit, and what a host, an agent, or a tool author can
 rely on. The `.wit` files are the contract;
 [`world.wit`](world.wit) lists the worlds, and
-[docs/migrating-to-0.5.md](docs/migrating-to-0.5.md) lists what changed from
-0.4, and [docs/migrating-to-0.4.md](docs/migrating-to-0.4.md) what changed from
+[docs/migrating-to-0.4.md](docs/migrating-to-0.4.md) lists what changed from
 0.3.0.
 
 ## Two sides of an agent
