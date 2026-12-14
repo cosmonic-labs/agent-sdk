@@ -368,7 +368,7 @@ interface run-types {
         unavailable(string),
         /// A failure not captured above. Treat as permanent. Diagnostic
         /// detail; never parse it.
-        other(string),
+        other(option<string>),
     }
 
     /// Why a run failed after it started. The person's message and every
@@ -406,7 +406,7 @@ interface run-types {
         failed(string),
         /// A failure not captured above. Treat as permanent. Diagnostic
         /// detail; never parse it.
-        other(string),
+        other(option<string>),
     }
 
     /// A run that has started: events, then the outcome. The stream closes
