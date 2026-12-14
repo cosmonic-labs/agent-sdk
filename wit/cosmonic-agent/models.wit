@@ -1,4 +1,4 @@
-package cosmonic:agent@0.4.8;
+package cosmonic:agent@0.5.0;
 
 /// Workload-scoped aliases resolved by the host to an inference provider.
 /// Trusted catalog and residency controls are separate.
