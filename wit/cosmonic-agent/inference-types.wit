@@ -538,7 +538,7 @@ interface inference-types {
         /// Request or part exceeds the host limit; refused before provider dispatch.
         too-large(size-limit),
         /// Unclassified failure, treated as permanent.
-        other(string),
+        other(option<string>),
     }
 
     /// A size the host refuses to exceed.
@@ -563,7 +563,8 @@ interface inference-types {
         temporarily-unavailable(rate-limit),
         /// The context window filled before the model finished.
         context-length-exceeded(context-overflow),
-        other(string),
+        /// A failure not captured above. Diagnostic detail; never parse it.
+        other(option<string>),
     }
 
     /// A tool definition offered to the model.

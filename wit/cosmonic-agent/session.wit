@@ -84,7 +84,7 @@ package cosmonic:agent@0.5.0;
 /// Versions are opaque and never reused, including after clear. Sequence
 /// numbers increase, may have gaps, and are never reused. Resume reads at
 /// seq + 1; do not infer sequence numbers otherwise.
-@since(version = 0.3.0)
+@since(version = 0.5.0)
 interface session {
     /// Opaque state version. Only equality is meaningful.
     type version = string;
@@ -108,13 +108,15 @@ interface session {
         entry: option<u32>,
     }
 
+    @since(version = 0.5.0)
     variant error {
         too-large(too-large),
         /// Malformed arguments, such as a state write missing either condition.
         invalid-argument(string),
         /// The host could not serve the call; the detail is for logs.
         unavailable(string),
-        other(string),
+        /// A failure not captured above. Diagnostic detail; never parse it.
+        other(option<string>),
     }
 
     /// One journal entry.
