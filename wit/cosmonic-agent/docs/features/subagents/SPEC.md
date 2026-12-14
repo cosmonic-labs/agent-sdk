@@ -360,8 +360,7 @@ What `other` carries depends on what the variant is:
   as WASI 0.3's error codes do. Named error cases carry their detail the same way.
 
 The WIT design guidance gives both rules, and WASI follows them.
-`cosmonic:agent`'s released types predate the split and use `other(string)` throughout;
-the package README says how they move at the next breaking release.
+Every failure in `cosmonic:agent` that ends in `other` carries `option<string>`.
 
 ### 3.25 Any run can be followed again
 

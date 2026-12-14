@@ -102,7 +102,7 @@ interface tool-types {
         /// The provider's time limit passed before execution could start.
         timed-out(timeout),
         /// Diagnostic detail; never parse it to determine dispatch state.
-        other(string),
+        other(option<string>),
     }
 
     /// No terminal tool response was obtained; effects may have occurred.
@@ -115,7 +115,7 @@ interface tool-types {
         /// The time limit passed during execution; execution may continue.
         timed-out(timeout),
         /// Diagnostic detail; never parse it to determine effects.
-        other(string),
+        other(option<string>),
     }
 
     /// Completed tool failures use tool-response.is-error.
@@ -128,6 +128,7 @@ interface tool-types {
 
     /// Why the tools could not be listed. A read has no effects to be unsure
     /// of, so it does not reuse call-error.
+    @since(version = 0.5.0)
     variant list-error {
         /// The tools cannot be described now. Retry may succeed.
         unavailable(string),
@@ -135,6 +136,6 @@ interface tool-types {
         /// to this caller.
         denied(string),
         /// Diagnostic detail; never parse it.
-        other(string),
+        other(option<string>),
     }
 }

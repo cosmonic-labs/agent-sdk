@@ -2,17 +2,19 @@ package cosmonic:agent@0.5.0;
 
 /// Workload-scoped aliases resolved by the host to an inference provider.
 /// Trusted catalog and residency controls are separate.
-@since(version = 0.3.0)
+@since(version = 0.5.0)
 interface models {
     use inference-types.{model, model-description};
 
+    @since(version = 0.5.0)
     variant open-error {
         unknown-alias(string),
         denied(string),
         unavailable(string),
         /// The alias exceeds the host's byte limit.
         too-large(u64),
-        other(string),
+        /// A failure not captured above. Diagnostic detail; never parse it.
+        other(option<string>),
     }
 
     /// Returns a handle served by the same provider as chat and embeddings.
