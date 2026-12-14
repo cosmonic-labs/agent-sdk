@@ -56,8 +56,11 @@ interface spawn-types {
         max-runs,
         /// Tokens, the session's or an ancestor's.
         max-total-tokens,
-        /// Time: an ancestor's active time, which halts the session, or the
-        /// session's own `max-duration`, which ends it.
+        /// Active time, the session's own or an ancestor's. Spending it
+        /// halts the session.
+        max-active-time,
+        /// The session's own `max-duration`. Passing it ends the session
+        /// instead of halting it.
         max-duration,
         /// A budget this version does not name, by its kebab-case name, never
         /// empty. Treat it as spent until someone raises it.
@@ -232,8 +235,11 @@ interface spawn-types {
     record remaining-spawn-budget {
         /// Tokens left under its own budget; none if it sets no limit.
         tokens: option<u64>,
-        /// Time left under its own limit, on that limit's clock (since
-        /// admission for a subagent, active time for a root); none if no limit.
+        /// Active time left under its own `max-active-time`; none if no
+        /// limit.
+        active-time: option<duration>,
+        /// Wall-clock time left before its own `max-duration` ends it; none
+        /// if no limit, as for a root, which has no `max-duration`.
         duration: option<duration>,
         /// Runs left under its own `max-runs`; none if no limit.
         runs: option<u32>,
@@ -252,8 +258,12 @@ interface spawn-types {
         /// The tightest ancestor's tokens left, coarse. Always set, since
         /// every root is finite.
         ancestor-tokens: u64,
-        /// The tightest ancestor's time left, coarse.
-        ancestor-duration: duration,
+        /// The tightest ancestor's active time left, coarse. Always set,
+        /// since every root is finite.
+        ancestor-active-time: duration,
+        /// The soonest any ancestor's `max-duration` ends it, as time left,
+        /// coarse; none if no ancestor has one.
+        ancestor-duration: option<duration>,
         /// The fewest subagents any ancestor's subtree may still spawn,
         /// coarse.
         ancestor-spawns: u32,
