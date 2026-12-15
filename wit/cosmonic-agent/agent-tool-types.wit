@@ -232,7 +232,7 @@ interface tool-types {
         /// refusal: the harness records the op as `cancelled`, tells the
         /// model the call has not run and waits on approval, never that it
         /// was denied, starts no further model or tool call, and ends the
-        /// run with `finish` `other("awaiting-approval")`.
+        /// run with `finish` `awaiting-approval`.
         ///
         /// Carries the host's id for the pending request, the one its
         /// approval interface, its audit log, and `pending-approval.id` use
