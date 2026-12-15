@@ -328,11 +328,12 @@ a tool call waiting to be allowed, a tool waiting to be added, or a change
 waiting for review. `session-status` says whether one is held for a person.
 `holds` (unstable behind `agent-holds`, which needs `agent-run` and
 `agent-session-status`) lists each pending hold, with the tool call and
-arguments it asks about, and decides approvals of tool calls: `approve` or
-`deny`, each with an optional note. A tool waiting to be added, or a
-subagent waiting for admission, is approved on its full reach, which this
-interface does not carry yet, so those stay with the host's own approval
-flow.
+arguments it asks about, follows them as they change, and decides approvals
+of tool calls: `approve` or `deny`, each with an optional note. A hold is
+decidable there exactly when it carries a tool call. A tool waiting to be
+added, or a subagent waiting for admission, is approved on its full reach,
+which `holds` does not carry, so those stay with the host's own approval
+flow, as does an outbound request held at egress.
 
 - **Only a grantor's component holds it.** The host grants `holds` to a
   driver that asks a person, or to an auditor, never to the agent, a tool
@@ -340,7 +341,13 @@ flow.
   decides an approval.
 - **One id everywhere.** A hold's id is the one
   `not-dispatched(awaiting-approval)` carries and the one `pending-approval`
-  shows, so a front door can join them.
+  shows, so an adapter that serves an approvals endpoint can join them. The
+  agent knows the id too, so it is not a secret and grants nothing: such an
+  adapter authenticates the grantor itself.
+- **Show what the host wrote.** A grantor's component renders what is about
+  to be decided from `pending`, never from the agent's journal. The host
+  checks the caller against each hold's route, so a hold routed to another
+  grantor answers `denied`.
 - **A decision applies where the hold is.** A call still held in its run gets
   its answer at once. A call that already returned
   `not-dispatched(awaiting-approval)` gets nothing: the decision waits for
@@ -351,8 +358,6 @@ flow.
   the `op` of the tool call it concerns, so a caller learns of holds without
   polling. Holds are never written to the agent's journal, which the agent
   can read and clear.
-
-Client-run tools, whose result a driver supplies, are left for later.
 
 ## Versioning
 
