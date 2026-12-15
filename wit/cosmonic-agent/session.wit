@@ -43,8 +43,8 @@ package cosmonic:agent@0.5.0;
 /// - agent.run-result.v1: run, and outcome (done, failed, or cancelled) with
 ///   finish or error, in the commit that ends the run. finish input-required
 ///   means the run stopped for a person's answer, which starts the next run;
-///   finish awaiting-approval (other, in run-types) means a tool call waits
-///   on a grantor, and a later run asks for it again.
+///   finish awaiting-approval means a tool call waits on a grantor, and a
+///   later run asks for it again.
 ///   A run with agent.run.v1 and no agent.run-result.v1 was cut off.
 /// - agent.compact.v1: compact, the id the driver gave the compact
 ///   interface, and optional focus, in the commit that accepts a requested
