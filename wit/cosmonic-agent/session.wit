@@ -81,6 +81,7 @@ package cosmonic:agent@0.5.0;
 /// skip those they do not understand.
 ///
 /// Limits reject writes without truncation. A full session requires clear.
+/// A commit-id is at most 128 bytes (see commit-options).
 /// Versions are opaque and never reused, including after clear. Sequence
 /// numbers increase, may have gaps, and are never reused. Resume reads at
 /// seq + 1; do not infer sequence numbers otherwise.
@@ -178,6 +179,11 @@ interface session {
         /// Session-unique commit id, never a restartable counter. A retained duplicate
         /// returns its original result without writing. The host retains at least the
         /// most recent 1024 ids; clear forgets them.
+        ///
+        /// 1 to 128 bytes of UTF-8. A host refuses an empty or longer id with
+        /// `invalid-argument` and writes nothing. A writer that builds an id
+        /// from a prefix and its own id, such as `run:<run-id>`, keeps its own
+        /// part short enough to fit.
         commit-id: option<string>,
     }
 
