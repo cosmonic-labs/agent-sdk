@@ -87,6 +87,11 @@ package cosmonic:agent@0.5.0;
 /// All agent.* kinds are reserved. Writers may define other kinds; readers
 /// skip those they do not understand.
 ///
+/// host.* kinds are reserved for the host, so a reader can trust where they
+/// came from. The host refuses, with invalid-argument, a commit from any
+/// other writer that holds one. The author it stamps on a host.* entry is
+/// always its own fixed identity, never a component it wrote one for.
+///
 /// Limits reject writes without truncation. A full session requires clear.
 /// A commit-id is at most 128 bytes (see commit-options).
 /// Versions are opaque and never reused, including after clear. Sequence
