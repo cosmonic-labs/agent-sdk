@@ -90,7 +90,8 @@ agent's loop of model and tool calls, a reply out.
   the call has not run and waits on approval, and ends the run with
   `finish` `other("awaiting-approval")`. A decision never runs anything by
   itself: the driver starts a later run, the model asks for the call again,
-  and the host matches that call to the request by its tool and arguments,
+  and the host matches that call to the request by its tool, the tool's
+  grants, and byte-identical arguments,
   then runs it once if approved or answers `denied`. `tools.call` has the
   matching rules.
 - **One run at a time per session.** The driver enforces it. The agent's own

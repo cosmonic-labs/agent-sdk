@@ -289,7 +289,8 @@ interface run-types {
     /// reply asked for, and `input-required` only when the last assistant
     /// step is the agent's own question. A run the agent ended because a
     /// tool call returned `not-dispatched(awaiting-approval)` finishes
-    /// `other("awaiting-approval")`, even when a limit passed too.
+    /// `other("awaiting-approval")`, even when a limit passed too, unless
+    /// another call is unresolved or the run was cancelled (see `run`).
     @unstable(feature = agent-run)
     variant finish {
         /// The agent ended its reply.
@@ -333,7 +334,9 @@ interface run-types {
         /// `awaiting-approval`, for a run the agent ended because a tool call
         /// returned `not-dispatched(awaiting-approval)` (see `run`). A driver
         /// may route on that exact value, as on any `finish`, and learns what
-        /// is pending from the host, never from the agent.
+        /// is pending from the host, never from the agent: where the text is
+        /// replaced, as in a subagent's status, `needs-input` still says a
+        /// hold waits on a person.
         other(string),
     }
 
