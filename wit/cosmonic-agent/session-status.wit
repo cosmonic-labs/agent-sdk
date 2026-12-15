@@ -158,7 +158,9 @@ interface session-status-types {
         /// implementer does not know, such as a session that has never run.
         activity-since: option<instant>,
         /// Set while the implementer holds something for a person, whether
-        /// or not a run is in progress. Time held during a run counts toward
+        /// or not a run is in progress. That includes a request a tool call
+        /// left pending when it returned `not-dispatched(awaiting-approval)`,
+        /// until a grantor decides it. Time held during a run counts toward
         /// that run's `run-options.max-duration`. A hold that policy or an
         /// auditor decides does not set it.
         needs-input: option<hold>,

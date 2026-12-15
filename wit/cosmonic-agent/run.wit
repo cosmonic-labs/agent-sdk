@@ -42,6 +42,24 @@ package cosmonic:agent@0.5.0;
 /// person's answer counts toward `run-options.max-duration`, and a host caps
 /// each wait at what the run has left.
 ///
+/// Approvals that outlast a run. When a grantor has not decided in time,
+/// the host returns `not-dispatched(awaiting-approval)` instead of holding
+/// the call, and the request stays pending. The agent records the op as
+/// `cancelled` with the request's id, gives the model a result saying the
+/// call has not run and waits on approval (never that it was denied), lets
+/// calls already dispatched finish, starts no further model or tool call,
+/// and ends the run with `finish` `other("awaiting-approval")`. Nothing
+/// resumes inside that run, and nothing runs when the grantor decides. The
+/// work resumes in a later run that the driver starts, once it learns of
+/// the decision or with the person's next message. The driver writes that
+/// message in its own words, or passes the person's, and never copies the
+/// call's arguments into it, since they are model output. In that
+/// run the model reads its earlier call in the conversation and asks for it
+/// again, and the host applies the decision to that call by matching its
+/// tool and arguments, as `tools.call` says: an approved call runs, and a
+/// denied one returns `denied`. A model that changes the arguments makes a
+/// new request, and one that does not ask again runs nothing.
+///
 /// Journal. A run keeps the session conventions in `session`: the agent
 /// writes the person's message and every step as `agent.step.v1` entries, and
 /// each model or tool call between `agent.op.v1` and `agent.op-result.v1`.
