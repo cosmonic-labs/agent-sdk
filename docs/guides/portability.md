@@ -76,6 +76,7 @@ The driver is whatever calls `run`. These rules hold on every host:
 - **Limits.** The harness enforces `max-steps`, `max-total-tokens` and `max-duration` from `run-options`, so it can end with a reply (`finish`: `max-steps`, `max-total-tokens`, `max-duration`). A driver also enforces what it can meter itself.
 - **No in-memory state between runs.** The next run may land on a fresh instance. Everything needed to continue is in the session.
 - **Approvals belong to the host.** A harness never receives or answers an approval. A held tool call waits, then returns a result or `not-dispatched(denied)`. When nobody can answer a question, the run ends with `finish` `input-required`.
+- **An approval can outlast a run.** A host never holds a call past what the run has left. When a grantor has not decided in time, the call returns `not-dispatched(awaiting-approval)` and the request stays pending. The harness records the op as `cancelled` with the request's id, tells the model the call has not run and waits on approval (never that it was denied), and ends the run with `finish` `other("awaiting-approval")`. The decision is applied in a later run that the driver starts: the model asks for the call again, and the host matches it to the request by tool and identical arguments. An approval lets one matching call through, and a denial answers it with `denied`. Every host follows the same matching rules, given in [`tools.wit`](../../wit/cosmonic-agent/tools.wit).
 
 `compact`, defined in [`compact.wit`](../../wit/cosmonic-agent/compact.wit), follows the same lock and cancellation rules. It summarizes older context between runs, at the driver's request.
 
@@ -85,7 +86,7 @@ The driver is whatever calls `run`. These rules hold on every host:
 
 - **Input kinds.** A tool's input is a `tool-input`: `json-schema`, `grammar` (text a Lark or regular expression grammar constrains) or `text`. A call's arguments are a `tool-arguments`: `json` for a JSON Schema tool, and `text` for the other two, which is never parsed as JSON.
 - **Failures the model sees.** A tool that ran and failed returns `tool-response.is-error`. The model reads it as a normal result.
-- **Failures the harness handles.** `call-error` says what is known. `not-dispatched` means this attempt had no effect. `outcome-unknown` means it may have.
+- **Failures the harness handles.** `call-error` says what is known. `not-dispatched` means this attempt had no effect. `outcome-unknown` means it may have. `not-dispatched(awaiting-approval)` ends the run, as described under [A run](#a-run).
 - **Listing errors.** `list` fails with `list-error` rather than returning an empty list, so "no tools" and "couldn't list" are different answers.
 - **Truncation.** The host may truncate output and append a note with the original size.
 - **Annotations.** `tool-annotations` (`read-only`, `destructive`, `idempotent`, `open-world`) are the publisher's claims, unchecked unless the host checks them. They never authorize a call or a repeat. One allowance: a harness may continue a run after a timeout on a tool whose `read-only` is `true`. A host should pass `read-only` through only when it has checked it against the tool's grants.
