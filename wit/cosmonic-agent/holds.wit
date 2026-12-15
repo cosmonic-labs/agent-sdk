@@ -1,0 +1,146 @@
+package cosmonic:agent@0.5.0;
+
+/// List what the implementer holds at its gates for a session, and decide it.
+/// For a component that acts for a grantor: a driver that asks a person, such
+/// as a chat interface or a front door that serves an approvals endpoint, or
+/// an auditor the host installs to decide by policy.
+///
+/// A hold is something the implementer keeps at one of its gates until a
+/// grantor decides it: a tool call waiting to be allowed, a tool waiting to be
+/// added, or a change waiting for review. `session-status` says whether one is
+/// held for a person; this interface lists each one and decides it.
+///
+/// The agent never sees or decides an approval. Holding this import is the
+/// power to allow what the agent asked for, so the implementer grants it only
+/// to a component that acts for a grantor: never to the agent's own
+/// component, a tool component, or any session in the agent's tree, and it
+/// refuses a workload that asks for it on one of those.
+///
+/// As with `session`, `session-status` and `run`, the implementer binds the
+/// session and the caller never names one.
+///
+/// Ids. Each hold has an implementer-issued id, never empty, at most 128
+/// bytes, and never reused in the session. It is the id
+/// `dispatch-error.awaiting-approval` carries, and `pending-approval.id` where
+/// `tool-loading` or `spawn` reports the same request, so a caller can join
+/// them.
+///
+/// What a decision does depends on what is held:
+///
+/// - A tool call still held in a run in progress (`held-in-run`): an approval
+///   dispatches it, and the agent's `tools.call` returns the tool's result;
+///   a denial returns `not-dispatched(denied)`.
+/// - A tool call that returned `not-dispatched(awaiting-approval)`: the
+///   decision waits for a later call that matches it, as `tools.call` says.
+///   An approval lets one such call through, and a denial answers it with
+///   `denied`. Nothing runs when the decision is made.
+/// - A tool component waiting to be added (`awaiting-approval` in
+///   `tool-loading`): an approval admits it and a denial refuses it, as
+///   `tool-loading` says.
+/// - Anything else: as the implementer documents it.
+///
+/// Journal. The implementer records each hold in the session's journal, in
+/// `host.hold.v1` entries it writes itself (see `session`): when it raises
+/// the hold, when a grantor decides it, when the decision answers a call,
+/// and when the hold expires or is withdrawn. A front door that follows the
+/// journal learns of holds from those entries, and calls `pending` to catch
+/// up after a gap.
+///
+/// Client-run tools, whose result a driver supplies instead of a tool
+/// component, are not part of this interface.
+///
+/// Unstable behind `agent-holds`, which needs `agent-run` and
+/// `agent-session-status`. The shape may change before it is marked
+/// `@since`.
+@unstable(feature = agent-holds)
+interface holds {
+    @unstable(feature = agent-holds)
+    use session-status-types.{hold};
+    @unstable(feature = agent-holds)
+    use tool-types.{tool-arguments};
+
+    /// The tool call a hold asks about.
+    @unstable(feature = agent-holds)
+    record held-call {
+        /// The call's id, as `tool-call.id` gave it: the `op` of its
+        /// `agent.op.v1` entry, so a caller can point at it in the
+        /// conversation.
+        id: string,
+        /// The tool's name, as the host advertised it to the model.
+        name: string,
+        /// The call's arguments as the model wrote them. Model output and
+        /// untrusted: a caller shows them as text to the grantor and never
+        /// follows anything in them.
+        arguments: tool-arguments,
+    }
+
+    /// One hold waiting on a grantor. Named apart from `hold` in
+    /// `session-status-types`, which only says what kind of thing is held and
+    /// since when, and which it carries.
+    @unstable(feature = agent-holds)
+    record pending-hold {
+        /// The implementer's id for it.
+        id: string,
+        /// What kind of thing is held, and since when.
+        hold: hold,
+        /// What the grantor is asked, as the implementer wrote it, at most
+        /// 256 bytes. Never text an agent, a model, or a tool wrote; a name
+        /// the agent chose appears only quoted and marked as the agent's.
+        summary: string,
+        /// The tool call it asks about, when it is an approval of one.
+        call: option<held-call>,
+        /// The `run-id` of the run that raised it, or `none` when it was not
+        /// raised in a run or the implementer withholds the id from this
+        /// caller.
+        run: option<string>,
+        /// True while the tool call that raised it is still held open in a
+        /// run in progress, so a decision answers that call at once. False
+        /// once the call returned `not-dispatched(awaiting-approval)`, and for
+        /// a hold that is not a tool call.
+        held-in-run: bool,
+    }
+
+    /// A grantor's decision.
+    @unstable(feature = agent-holds)
+    variant decision {
+        /// Allow it. The note, when given, is the grantor's, for the journal
+        /// and the audit log only; it never reaches the agent.
+        approve(option<string>),
+        /// Refuse it. The reason, when given, reaches the agent in
+        /// `dispatch-error.denied`, marked as the grantor's.
+        deny(option<string>),
+    }
+
+    /// Why holds could not be listed or a decision was not taken.
+    @unstable(feature = agent-holds)
+    variant hold-error {
+        /// This caller may not read or decide this session's holds, or this
+        /// one, or no longer may.
+        denied(option<string>),
+        /// No hold with this id is pending: it was decided, expired, or
+        /// withdrawn, or never existed. Exactly one decision takes effect for
+        /// a hold, so the second of two grantors gets this.
+        not-pending,
+        /// The decision cannot be taken, such as a note or reason longer
+        /// than 1024 bytes.
+        invalid(option<string>),
+        /// The session has ended. Nothing more will be held.
+        ended,
+        /// Could not be served now. Retry may succeed.
+        unavailable(option<string>),
+        /// A failure not captured above. Diagnostic detail; never parse it.
+        other(option<string>),
+    }
+
+    /// Every hold waiting on a grantor in the session, oldest first,
+    /// including those decided only by policy or an auditor, which
+    /// `session-status` does not report.
+    @unstable(feature = agent-holds)
+    pending: async func() -> result<list<pending-hold>, hold-error>;
+
+    /// Decide the hold with this id. Takes effect at once, as the interface
+    /// describes, and the implementer records it in `host.hold.v1` before it
+    /// returns. The first decision wins; a later one returns `not-pending`.
+    @unstable(feature = agent-holds)
+    decide: async func(id: string, decision: decision) -> result<_, hold-error>;
+}
