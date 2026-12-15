@@ -252,9 +252,9 @@ The conventions in [`session.wit`](../../wit/cosmonic-agent/session.wit) reserve
 1. Close the op as `cancelled`, with `awaitingApproval` set to the id the error carries. Never parse the id or show it to the model.
 2. Give the model a result for the call saying it has not run and waits on approval, so the conversation stays well formed for the next run.
 3. Let calls already dispatched finish and record them. Dispatch no further tool calls. Give each call the reply asked for that you did not start a result saying it was not called, as you would when `max-duration` passes.
-4. Make no further model call, and end the run with `finish` `other("awaiting-approval")`.
+4. Make no further model call, and end the run with `finish` `other("awaiting-approval")`. If another call of the run is unresolved, fail the run with `unresolved-tool-call` instead, as step 5 describes; a cancelled run still resolves `cancelled`.
 
-You do nothing else. The driver starts a later run once the grantor decides, or with the person's next message. In that run the model sees its earlier call and asks for it again, and the host matches the new call to the pending request by tool and identical arguments: it runs the call if approved, or answers `denied`. Do not re-send the call yourself at the start of the next run. The model asks again, under a new call id, with its op recorded like any other.
+You do nothing else. The driver starts a later run once the grantor decides, or with the person's next message. In that run the model sees its earlier call and asks for it again, and the host matches the new call to the pending request by tool, grants, and byte-identical arguments: it runs the call if approved, or answers `denied`. Do not re-send the call yourself at the start of the next run. The model asks again, under a new call id, with its op recorded like any other.
 
 ## 5. Handle unknown outcomes and timeouts
 
