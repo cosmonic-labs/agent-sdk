@@ -77,6 +77,10 @@ agent's loop of model and tool calls, a reply out.
   its model call and pending tool calls, records them, and resolves
   `cancelled` once nothing of the run is still running. A driver that wants
   only the outcome still reads and discards events.
+- **Unknown tool outcomes.** A tool call that may or may not have taken
+  effect stops the run: the agent records it as unresolved and fails with
+  `unresolved-tool-call`, naming the call, so a host can tell the person to
+  check it before asking again.
 - **One run at a time per session.** The driver enforces it. The agent's own
   `busy` check is a backstop against two drivers on one session.
 - **Limits.** `max-steps`, `max-total-tokens` and `max-duration` (counted from

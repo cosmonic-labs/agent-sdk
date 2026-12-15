@@ -26,6 +26,8 @@ interface run-types {
         tool-result, usage, request-error, generation-error, effort,
         citation,
     };
+    @unstable(feature = agent-run)
+    use tool-types.{outcome-error};
 
     /// How to do one run. Construction is lenient; `run` validates and
     /// returns `invalid-input`.
@@ -371,6 +373,24 @@ interface run-types {
         other(option<string>),
     }
 
+    /// A tool call whose effects are unknown, which stopped the run. The
+    /// session conventions forbid moving past it, so the agent made no
+    /// further model or tool calls: a person checks whether it took effect.
+    @unstable(feature = agent-run)
+    record unresolved-tool-call {
+        /// The call's id, as `tool-call.id` gave it and `tool-result.call-id`
+        /// answers it. It is also the `op` of the call's `agent.op.v1` entry,
+        /// so a driver can point at the call in the conversation.
+        call-id: string,
+        /// The tool's name, as `tool-call.name` gave it: the name the host
+        /// advertised in the run's tool list.
+        name: string,
+        /// What the host returned: `call-error.outcome-unknown` carried it.
+        /// None when the call was abandoned mid-flight, with no answer from
+        /// the host: the agent stopped waiting on it before it returned.
+        error: option<outcome-error>,
+    }
+
     /// Why a run failed after it started. The person's message and every
     /// step sent before the failure are in the journal; effects of model and
     /// tool calls made before the failure are not rolled back. Detail strings
@@ -402,6 +422,15 @@ interface run-types {
         /// used for a refusal or a filtered reply: those finish `refusal` or
         /// `content-filter`.
         output-rejected(string),
+        /// A tool call's outcome is unknown: it may or may not have taken
+        /// effect. The agent recorded its op as `unresolved`, with an `error`
+        /// step naming it, made no further model or tool calls, and saved no
+        /// state past it. A driver tells the person the call may have
+        /// happened and points at it. When several calls are unresolved,
+        /// this names the first the agent found, and the journal records
+        /// every one. A run cancelled by its driver resolves `cancelled`
+        /// instead, even when it leaves a call unresolved.
+        unresolved-tool-call(unresolved-tool-call),
         /// The agent failed for a reason it did not classify.
         failed(string),
         /// A failure not captured above. Treat as permanent. Diagnostic
