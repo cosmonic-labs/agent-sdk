@@ -48,7 +48,7 @@ package cosmonic:agent@0.5.0;
 /// `cancelled` with the request's id, gives the model a result saying the
 /// call has not run and waits on approval (never that it was denied), lets
 /// calls already dispatched finish, starts no further model or tool call,
-/// and ends the run with `finish` `other("awaiting-approval")`. Nothing
+/// and ends the run with `finish` `awaiting-approval`. Nothing
 /// resumes inside that run, and nothing runs when the grantor decides. The
 /// work resumes in a later run that the driver starts, once it learns of
 /// the decision or with the person's next message. The driver writes that

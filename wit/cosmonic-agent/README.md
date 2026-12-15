@@ -88,7 +88,7 @@ agent's loop of model and tool calls, a reply out.
   `not-dispatched(awaiting-approval)` with its id for the request, which
   stays pending. The agent records the op as `cancelled`, tells the model
   the call has not run and waits on approval, and ends the run with
-  `finish` `other("awaiting-approval")`. A decision never runs anything by
+  `finish` `awaiting-approval`. A decision never runs anything by
   itself: the driver starts a later run, the model asks for the call again,
   and the host matches that call to the request by its tool, the tool's
   grants, and byte-identical arguments,

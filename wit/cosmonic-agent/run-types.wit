@@ -289,7 +289,7 @@ interface run-types {
     /// reply asked for, and `input-required` only when the last assistant
     /// step is the agent's own question. A run the agent ended because a
     /// tool call returned `not-dispatched(awaiting-approval)` finishes
-    /// `other("awaiting-approval")`, even when a limit passed too, unless
+    /// `awaiting-approval`, even when a limit passed too, unless
     /// another call is unresolved or the run was cancelled (see `run`).
     @unstable(feature = agent-run)
     variant finish {
@@ -328,15 +328,15 @@ interface run-types {
         /// as for `refusal`. The agent does not retry the call to get around
         /// the filter.
         content-filter,
+        /// The agent stopped because a tool call returned
+        /// `not-dispatched(awaiting-approval)`: a grantor was asked about it
+        /// and has not decided, and the request stays pending (see `run`).
+        /// The call can be asked for again in a later run once a grantor
+        /// decides. Agent-reported, so a driver uses it to route the outcome
+        /// and learns what is pending, and whether it was decided, from the
+        /// host, never from the agent.
+        awaiting-approval,
         /// A reason not captured above. Diagnostic detail; never parse it.
-        ///
-        /// One value has a meaning until a release names it as a case:
-        /// `awaiting-approval`, for a run the agent ended because a tool call
-        /// returned `not-dispatched(awaiting-approval)` (see `run`). A driver
-        /// may route on that exact value, as on any `finish`, and learns what
-        /// is pending from the host, never from the agent: where the text is
-        /// replaced, as in a subagent's status, `needs-input` still says a
-        /// hold waits on a person.
         other(string),
     }
 
