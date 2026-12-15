@@ -74,6 +74,14 @@ jobs:
             # reference to it in file-name order, so a file behind a later
             # feature must sort after the files of the features it needs
             # (session-mailbox.wit after run-types.wit).
+            # wasm-tools (1.258.0) also seems to give a shared anonymous type,
+            # such as option<string>, the gate of the first interface in
+            # file-name order that spells it, among interfaces that use
+            # nothing else in the package. tool-types uses no other
+            # interface and inference-types uses it, so it lives in
+            # agent-tool-types.wit, ahead of unstable interfaces that use
+            # nothing else (session-mailbox.wit, tool-component-types.wit).
+            # Named tool-types.wit, every set without agent-swarm fails.
             # agent-tool-documentation and agent-tool-progress need nothing
             # else. The last line enables every feature at once.
             feature-sets: >-
