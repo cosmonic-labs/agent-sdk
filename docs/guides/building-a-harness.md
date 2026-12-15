@@ -239,10 +239,22 @@ Record the outcome like this:
 | --- | --- | --- |
 | `ok`, `is-error: false` | `succeeded` | The output |
 | `ok`, `is-error: true` | `failed` | The output, as a normal result it can react to |
-| `not-dispatched(...)` | `cancelled` | Why it didn't run, so it may try again |
+| `not-dispatched(awaiting-approval)` | `cancelled`, with `awaitingApproval` | That it has not run and waits on approval. Then end the run |
+| `not-dispatched(...)`, any other case | `cancelled` | Why it didn't run, so it may try again |
 | `outcome-unknown(...)` | `unresolved` | See step 5 |
 
 The conventions in [`session.wit`](../../wit/cosmonic-agent/session.wit) reserve `failed` for a call that returned, and `cancelled` for one that was never dispatched. minimal-agent records `not-dispatched` as `failed`; prefer `cancelled` in your own harness.
+
+### End the run when a call waits on approval
+
+`not-dispatched(awaiting-approval)` means a grantor (a person, policy, or an auditor) was asked about the call and has not decided, and the host will not hold the call open for the rest of this run. Nothing ran. It is not a refusal, so never tell the model the call was denied. Instead:
+
+1. Close the op as `cancelled`, with `awaitingApproval` set to the id the error carries. Never parse the id or show it to the model.
+2. Give the model a result for the call saying it has not run and waits on approval, so the conversation stays well formed for the next run.
+3. Let calls already dispatched finish and record them. Dispatch no further tool calls. Give each call the reply asked for that you did not start a result saying it was not called, as you would when `max-duration` passes.
+4. Make no further model call, and end the run with `finish` `other("awaiting-approval")`.
+
+You do nothing else. The driver starts a later run once the grantor decides, or with the person's next message. In that run the model sees its earlier call and asks for it again, and the host matches the new call to the pending request by tool and identical arguments: it runs the call if approved, or answers `denied`. Do not re-send the call yourself at the start of the next run. The model asks again, under a new call id, with its op recorded like any other.
 
 ## 5. Handle unknown outcomes and timeouts
 
