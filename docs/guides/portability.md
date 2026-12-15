@@ -185,7 +185,7 @@ Read the tool list on every run, and use names exactly as the host gave them.
 
 The host decides where the journal is stored, how it is encrypted and when it is deleted. It also decides whether to bind one session per workload or one per conversation.
 
-Limits such as entry size, session size and the length of a `commit-id` belong to the host too. A harness learns about them through `session.error.too-large` or a refused commit. Keep run ids short to leave room for the `run:` prefix.
+Limits such as entry size and session size belong to the host too. A harness learns about them through `session.error.too-large` or a refused commit. The length of a `commit-id` is fixed for every host: 1 to 128 bytes of UTF-8, and a host refuses an empty or longer one with `invalid-argument`, writing nothing. So a run id is 1 to 124 bytes, to leave room for the `run:` prefix, and a compaction id 1 to 120, for `compact:`. An agent returns `invalid-input` for an empty or longer id. Check these lengths before you commit, rather than learn them from a refusal.
 
 ### Labels, headers and metadata
 
