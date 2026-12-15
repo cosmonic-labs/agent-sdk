@@ -130,11 +130,13 @@ interface holds {
         /// Raised, with what `pending` shows for it. A watch also opens with
         /// one of these for each hold pending when it began.
         raised(pending-hold),
-        /// A grantor approved it. Who, and any note, go to the implementer's
-        /// audit log only.
+        /// A grantor approved it. Who approved and any note go to the
+        /// implementer's audit log only, and never reach the agent.
         approved,
-        /// A grantor refused it. Who, and any reason, go to the implementer's
-        /// audit log only.
+        /// A grantor refused it. Who refused goes to the implementer's audit
+        /// log only. The reason, when given, reaches the agent in
+        /// `dispatch-error.denied`, as `decision.deny` says, but is not in
+        /// this event.
         denied,
         /// The decision answered a call: the held call itself, or a later
         /// call that matched it.
@@ -142,11 +144,25 @@ interface holds {
         /// Nobody decided it in time, or a decision was never used.
         expired,
         /// The request was dropped undecided: the run that raised it was
-        /// cancelled, or the session was cleared.
+        /// cancelled while the call was still held open in it, or the
+        /// session was cleared. A request whose call already returned
+        /// `not-dispatched(awaiting-approval)` stays pending when that run is
+        /// cancelled.
         withdrawn,
         /// A change this version does not name, by its kebab-case name,
         /// never empty. Read `pending` to see where holds stand.
         other(string),
+    }
+
+    /// One item of a watch.
+    @unstable(feature = agent-holds)
+    variant hold-watch-item {
+        /// A change to one hold.
+        event(hold-event),
+        /// Every hold pending when the watch began has been sent. Sent
+        /// exactly once per watch, after those `raised` events, even when
+        /// none was pending.
+        caught-up,
     }
 
     /// One change to one hold.
@@ -193,24 +209,24 @@ interface holds {
     /// `pending`.
     ///
     /// The stream opens with a `raised` event for each hold pending when the
-    /// watch began, oldest first, then each change to any hold, in order.
-    /// Unlike a status, events are not coalesced: a reader that falls behind
-    /// slows nothing else, and the implementer ends the watch with
-    /// `unavailable` rather than drop an event.
+    /// watch began, oldest first, then `caught-up`, then each change to any
+    /// hold, in order. Unlike a status, events are not coalesced: a reader
+    /// that falls behind slows nothing else, and the implementer ends the
+    /// watch with `unavailable` rather than drop an event.
     ///
     /// The future says why the stream ended, and resolves only once it has.
     /// `ok` means the caller dropped the stream. An error is `ended` when the
     /// session ended, `denied` when this caller's access was withdrawn, or
     /// `unavailable` when the implementer could not keep the watch going.
     /// After `unavailable` the caller may watch again; the new stream opens
-    /// with the holds pending then. A hold the caller knew of that is not
-    /// among them was settled in between, and a hold raised and settled in
+    /// with the holds pending then, up to `caught-up`. A hold the caller
+    /// knew of that is not among them was settled in between, and a hold raised and settled in
     /// between is not shown.
     ///
     /// An implementer bounds how many watches a caller holds open at once.
     /// Past that bound, `watch` returns `unavailable` without starting one.
     @unstable(feature = agent-holds)
-    watch: async func() -> result<tuple<stream<hold-event>, future<result<_, hold-error>>>, hold-error>;
+    watch: async func() -> result<tuple<stream<hold-watch-item>, future<result<_, hold-error>>>, hold-error>;
 
     /// Decide the hold with this id. Takes effect at once, as the interface
     /// describes. The first decision wins; a later one returns `not-pending`.
