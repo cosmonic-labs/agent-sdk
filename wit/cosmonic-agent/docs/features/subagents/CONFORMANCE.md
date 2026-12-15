@@ -901,7 +901,7 @@ Durability never depends on a handle: `get-subagent` reaches the same subagent b
 | --- | --- | --- | --- |
 | `reply` | the subagent's | the subagent's | withheld: empty |
 | `structured` | `none` | the subagent's, validated against the schema | the subagent's, validated against the schema |
-| `finish` | the subagent's report | the subagent's report | the implementer's: a limit it enforced, `refusal` or `content-filter` as the provider answered, otherwise `done` |
+| `finish` | the subagent's report | the subagent's report | the implementer's: a limit it enforced, `refusal` or `content-filter` as the provider answered, `awaiting-approval` when it returned `not-dispatched(awaiting-approval)` to one of the run's tool calls and the subagent reported `awaiting-approval`, otherwise `done` |
 | `counts` | the implementer's metering | the same | the same |
 | `model` | the implementer's record of the model that served the last call | the same | the same |
 
@@ -923,6 +923,9 @@ A caller routes on a reported `finish` and never allows anything on it.
   finishes `refusal` or `content-filter` with `structured` none, under every shape.
   It is not `output-rejected`.
   Under `structured-only` its reply stays withheld; the size limit still applies.
+- A run that finishes `awaiting-approval`, when the implementer's own records show it returned `not-dispatched(awaiting-approval)` to one of that run's tool calls,
+  has `structured` none under every shape and is not `output-rejected`: the subagent has no answer yet.
+  Without such a record, the finish is the subagent's claim alone, and the outcome is checked like any other.
   Any other outcome without a valid structured value under a structured shape is `output-rejected`.
 - The encoded size of an outcome is the sum of the UTF-8 byte lengths of every string in it as delivered
   (reply parts, the structured value's JSON text, a `finish` carrying `other` text)
@@ -995,7 +998,8 @@ an outcome released before the mark ends `done`; after it, the run ends `failed(
 | waiting for admission (`blocked(admission)`) | fails `cancelled`; the subagent stays `pending` on `cancel` and ends on `end` |
 | waiting for placement (`blocked(placement-delay)`) | fails `cancelled` and is never placed |
 | working | cancelled cooperatively, then by force (9.2); fails `cancelled` |
-| waiting on a tool approval (`blocked(tool-approval)`) | the held request is withdrawn; fails `cancelled` |
+| waiting on a tool approval (`blocked(tool-approval)`) for a call it holds | the held request is withdrawn; fails `cancelled` |
+| not started because a request an earlier run left pending is undecided (`blocked(tool-approval)`) | fails `cancelled`; the request stays pending |
 | holding its outcome for release (`blocked(outcome-release)`) | the release request is withdrawn and the outcome discarded; fails `cancelled` |
 
 ### 7.24 How the endings relate
