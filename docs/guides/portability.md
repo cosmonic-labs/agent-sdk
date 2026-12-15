@@ -76,7 +76,7 @@ The driver is whatever calls `run`. These rules hold on every host:
 - **Limits.** The harness enforces `max-steps`, `max-total-tokens` and `max-duration` from `run-options`, so it can end with a reply (`finish`: `max-steps`, `max-total-tokens`, `max-duration`). A driver also enforces what it can meter itself.
 - **No in-memory state between runs.** The next run may land on a fresh instance. Everything needed to continue is in the session.
 - **Approvals belong to the host.** A harness never receives or answers an approval. A held tool call waits, then returns a result or `not-dispatched(denied)`. When nobody can answer a question, the run ends with `finish` `input-required`.
-- **An approval can outlast a run.** A host never holds a call past what the run has left. When a grantor has not decided in time, the call returns `not-dispatched(awaiting-approval)` and the request stays pending. The harness records the op as `cancelled` with the request's id, tells the model the call has not run and waits on approval (never that it was denied), and ends the run with `finish` `awaiting-approval`. The decision is applied in a later run that the driver starts: the model asks for the call again, and the host matches it to the request by tool, grants, and byte-identical arguments. An approval lets one matching call through, and a denial answers it with `denied`. Every host follows the same matching rules, given in [`tools.wit`](../../wit/cosmonic-agent/tools.wit).
+- **An approval can outlast a run.** A host never holds a call past what the run has left. When a grantor has not decided in time, the call returns `not-dispatched(awaiting-approval)` and the request stays pending. The harness records the op as `cancelled` with the request's id, tells the model the call has not run and waits on approval (never that it was denied), and ends the run with `finish` `awaiting-approval`. The decision is applied in a later run that the driver starts: the model asks for the call again, and the host matches it to the request by tool, grants, and the argument bytes `tools.call` receives. A harness that judges the new call to be the same one may send the arguments it recorded for the first. An approval lets one matching call through, a denial answers it with `denied`, and a decision no call uses expires. Every host follows the same matching rules, given in [`tools.wit`](../../wit/cosmonic-agent/tools.wit).
 
 `compact`, defined in [`compact.wit`](../../wit/cosmonic-agent/compact.wit), follows the same lock and cancellation rules. It summarizes older context between runs, at the driver's request.
 
@@ -107,8 +107,8 @@ Every `agent.*` entry kind is reserved, and each entry's data is JSON. A host, o
 | Kind | Holds |
 | --- | --- |
 | `agent.step.v1` | A message: `role` (user, assistant, tool, error), `text`, `blocks`, `tools`, and `run` when a run wrote it |
-| `agent.op.v1` | A model or tool call before it starts: `op`, `target`, `name`, tool `arguments` |
-| `agent.op-result.v1` | The call's end: `op` and `outcome` (`succeeded`, `failed`, `cancelled`, `unresolved`) |
+| `agent.op.v1` | A model or tool call before it starts: `op`, `target`, `name`, tool `arguments`, and for a tool call `rawArguments`, the exact string passed to `tools.call` |
+| `agent.op-result.v1` | The call's end: `op` and `outcome` (`succeeded`, `failed`, `cancelled`, `unresolved`), with `awaitingApproval` when a tool call returned `not-dispatched(awaiting-approval)` |
 | `agent.run.v1` / `agent.run-result.v1` | A run's opening and its ending (`outcome` with `finish` or the error case) |
 | `agent.compact.v1` / `agent.compact-result.v1` | A requested compaction's opening and its ending |
 | `agent.compaction.v1` | A summary that replaced older context: `summary`, `model`, `trigger`, `through`, `kept`, token estimates |

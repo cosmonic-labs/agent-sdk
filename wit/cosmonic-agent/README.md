@@ -88,12 +88,13 @@ agent's loop of model and tool calls, a reply out.
   `not-dispatched(awaiting-approval)` with its id for the request, which
   stays pending. The agent records the op as `cancelled`, tells the model
   the call has not run and waits on approval, and ends the run with
-  `finish` `awaiting-approval`. A decision never runs anything by
-  itself: the driver starts a later run, the model asks for the call again,
-  and the host matches that call to the request by its tool, the tool's
-  grants, and byte-identical arguments,
-  then runs it once if approved or answers `denied`. `tools.call` has the
-  matching rules.
+  `finish` `awaiting-approval`. A decision never runs anything by itself:
+  the driver starts a later run, the model asks for the call again, and the
+  host matches that call to the request by its tool, the tool's grants, and
+  the argument bytes `tools.call` receives, then runs it once if approved or
+  answers `denied`. An agent that judges the new call to be the same one may
+  send the arguments it recorded for the first, and a decision no call uses
+  expires. `tools.call` has the matching rules.
 - **One run at a time per session.** The driver enforces it. The agent's own
   `busy` check is a backstop against two drivers on one session.
 - **Limits.** `max-steps`, `max-total-tokens` and `max-duration` (counted from
@@ -125,10 +126,10 @@ host checks JSON arguments against the tool's schema; a grammar steers the
 model but is not checked, so a tool validates its own text input.
 
 Errors say what is known. `not-dispatched` means this attempt had no effect;
-`outcome-unknown` means it may have. `not-dispatched(awaiting-approval)` is
-the one that ends a run without being a failure: the call waits on a grantor
-past this run (see [Running an agent](#running-an-agent)). `tools.list` fails with `list-error`
-rather than returning an empty list. A host may cap a tool's output and note
+`outcome-unknown` means it may have. `not-dispatched(awaiting-approval)`
+means a grantor was asked and has not decided: nothing ran, and it is not a
+refusal (see [Running an agent](#running-an-agent)). `tools.list` fails with
+`list-error` rather than returning an empty list. A host may cap a tool's output and note
 the original size.
 
 ### What makes a component a tool
