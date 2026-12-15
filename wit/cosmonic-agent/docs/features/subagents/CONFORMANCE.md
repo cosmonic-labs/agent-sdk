@@ -1011,7 +1011,7 @@ Report them consistently:
 | `failed(output-rejected)` or `failed(withheld)` | `replied`: the subagent finished; the caller's check or a release decision kept the outcome back |
 | `failed(cancelled)` while holding its outcome for release | `replied`: `run` had already returned |
 | `failed(interrupted)` or `failed(revoked)` | `interrupted`: the implementer cut the run off before `run` returned its outcome, even if the journal holds a result the agent wrote |
-| `failed(unresolved-tool-call)` | `failed`: the agent returned `run-error.unresolved-tool-call` for a call the implementer's records show without a completed result |
+| `failed(unresolved-tool-call)` | `failed`: the agent returned `run-error.unresolved-tool-call` for a call the implementer's records show without a completed result (13.31) |
 | `failed(failed)` | `failed`: the agent returned any other `run-error` (its own `output-rejected` included) or trapped |
 | `failed(not-admitted)` | unchanged: the run never started |
 | `failed(expired)`, as `wait` answers | not an ending: the outcome aged out after the run ended as the other rows say |
@@ -1500,6 +1500,11 @@ no run ids in a `live` status (`activity.running` and `last-run.run` are `none`)
 and pending states with ids only.
 A subagent whose run finishes `other` with text shows an empty string there at every depth.
 A subagent given no `spawn` lists no sessions, and no subagent's listing shows its parent or siblings.
+A subagent spawned with a `structured-only` shape whose schema allows only a boolean
+calls a tool with a call id that holds an arbitrary marker string, abandons the call,
+and fails its run `unresolved-tool-call`:
+the parent's `failed(unresolved-tool-call)` carries the tool's advertised name, the kind, and the implementer's own detail,
+and the marker appears nowhere the parent can read, through `wait`, `watch-run`, or `last-sent-run`.
 
 ### 13.17 Disabled powers
 
@@ -1629,6 +1634,16 @@ and its own `spawn` answers `over-limit` with `total-subagents` or `live-subagen
 In a root's binding, `0` for `root-budget-max-runs`, `root-budget-max-steps-per-run`, `root-budget-max-total-tokens`,
 or `root-budget-max-concurrent-runs`, and `0s` for `root-budget-max-active-time`, each refuses the root;
 `0` for `root-budget-max-spawns` or `root-budget-max-live-subagents` is accepted.
+
+### 13.31 Unresolved tool calls in a subagent
+
+A subagent's harness returns `run-error.unresolved-tool-call` naming a call
+the implementer's records show completed: the parent gets `failed(failed)`.
+Naming a call the implementer answered `outcome-unknown(timed-out)`:
+the parent gets `failed(unresolved-tool-call)` with kind `timed-out`,
+and the name and detail come from the implementer's records.
+Naming a call still running when the run ended: kind `unanswered`.
+In each case the subagent's own `last-run` ends `failed`.
 
 ## 14. Notes on particular runtimes (not normative)
 
