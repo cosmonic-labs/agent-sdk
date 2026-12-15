@@ -357,7 +357,7 @@ What `other` carries depends on what the variant is:
   Each such variant says what a receiver does with an unknown case,
   and a variant the caller builds says the implementer answers `invalid`, never substituting another case.
 - **A failure** ends in `other(option<string>)`: diagnostic detail a caller logs and never parses,
-  as WASI 0.3's error codes do. Named error cases carry their detail the same way.
+  as WASI 0.3's error codes do. Named error cases in the unstable interfaces carry their detail the same way.
 
 The WIT design guidance gives both rules, and WASI follows them.
 Every failure in `cosmonic:agent` that ends in `other` carries `option<string>`.
