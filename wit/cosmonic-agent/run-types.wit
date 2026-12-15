@@ -387,7 +387,9 @@ interface run-types {
         name: string,
         /// What the host returned: `call-error.outcome-unknown` carried it.
         /// None when the call was abandoned mid-flight, with no answer from
-        /// the host: the agent stopped waiting on it before it returned.
+        /// the host: the agent stopped waiting on it before it returned, for
+        /// example because the run's `max-duration` passed while the call was
+        /// in flight.
         error: option<outcome-error>,
     }
 

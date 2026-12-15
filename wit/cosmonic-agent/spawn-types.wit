@@ -33,7 +33,7 @@ interface spawn-types {
     @unstable(feature = agent-spawn)
     use wasi:clocks/types@0.3.0.{duration};
     @unstable(feature = agent-spawn)
-    use run-types.{run-outcome, run-counts, unresolved-tool-call};
+    use run-types.{run-outcome, run-counts};
     @unstable(feature = agent-spawn)
     use session-status-types.{session-status};
     @unstable(feature = agent-spawn)
@@ -122,6 +122,41 @@ interface spawn-types {
         other(string),
     }
 
+    /// Why a subagent's tool call was left unresolved, as the implementer's
+    /// own records show it: the `outcome-error` case it answered, or that the
+    /// call had no answer when the run ended. A case name only; no payload
+    /// of that error crosses to the caller.
+    @unstable(feature = agent-spawn)
+    enum unresolved-call-kind {
+        /// The implementer answered `outcome-unknown(cancelled)`.
+        cancelled,
+        /// The implementer answered `outcome-unknown(timed-out)`.
+        timed-out,
+        /// The implementer answered `outcome-unknown(upstream)`.
+        upstream,
+        /// The implementer answered `outcome-unknown(other)`.
+        other,
+        /// The call was still running, with no answer, when the run ended.
+        unanswered,
+    }
+
+    /// A tool call in a subagent whose effects are unknown, filled from the
+    /// implementer's own records and never from the subagent's report. It
+    /// carries no text the subagent or the tool chose: the original call id,
+    /// which the subagent's harness wrote, stays in the implementer's own
+    /// records, for an operator who investigates the call, and never reaches
+    /// the caller.
+    @unstable(feature = agent-spawn)
+    record unresolved-subagent-tool-call {
+        /// The tool's name, as the implementer advertised it to the subagent.
+        name: string,
+        /// Which answer left the call unresolved.
+        kind: unresolved-call-kind,
+        /// Why the outcome is unknown, in the implementer's own words only;
+        /// never the tool's text and never the subagent's.
+        detail: option<string>,
+    }
+
     /// Why an accepted session run yielded no outcome for the caller. Detail strings are
     /// diagnostic: the implementer's own words, never the subagent's.
     @unstable(feature = agent-spawn)
@@ -153,10 +188,8 @@ interface spawn-types {
         /// the subagent's run returned `run-error.unresolved-tool-call` and
         /// its own records hold that call in that run without a completed
         /// result: it answered `outcome-unknown`, or the call was still
-        /// running when the run ended. It fills the record from those
-        /// records, never from the subagent's report, and otherwise reports
-        /// `failed`.
-        unresolved-tool-call(unresolved-tool-call),
+        /// running when the run ended. Otherwise it reports `failed`.
+        unresolved-tool-call(unresolved-subagent-tool-call),
         /// The subagent failed.
         failed(option<string>),
         /// The run ended and its outcome is no longer kept.
