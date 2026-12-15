@@ -81,7 +81,7 @@ The driver is whatever calls `run`. These rules hold on every host:
 
 ### Tool calls
 
-`tools` has two functions. `list` returns `tool-def`s, and `call` takes the model's `tool-call` as it came and returns a `tool-response`. A harness imports this interface and a tool provider serves it: usually the host's tool dispatcher, or a bridge to tools defined elsewhere, such as an MCP bridge. It is defined in [`tools.wit`](../../wit/cosmonic-agent/tools.wit), with its records in [`tool-types.wit`](../../wit/cosmonic-agent/tool-types.wit).
+`tools` has two functions. `list` returns `tool-def`s, and `call` takes the model's `tool-call` as it came and returns a `tool-response`. A harness imports this interface and a tool provider serves it: usually the host's tool dispatcher, or a bridge to tools defined elsewhere, such as an MCP bridge. It is defined in [`tools.wit`](../../wit/cosmonic-agent/tools.wit), with its records in [`agent-tool-types.wit`](../../wit/cosmonic-agent/agent-tool-types.wit).
 
 - **Input kinds.** A tool's input is a `tool-input`: `json-schema`, `grammar` (text a Lark or regular expression grammar constrains) or `text`. A call's arguments are a `tool-arguments`: `json` for a JSON Schema tool, and `text` for the other two, which is never parsed as JSON.
 - **Failures the model sees.** A tool that ran and failed returns `tool-response.is-error`. The model reads it as a normal result.
