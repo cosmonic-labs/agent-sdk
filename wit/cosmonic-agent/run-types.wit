@@ -39,7 +39,11 @@ interface run-types {
         /// ticket event id), so a redelivered event is recognized. The agent
         /// records it on the run's journal entries and uses it in the commit id
         /// of the commit that opens the run, so the same id again returns
-        /// `duplicate` instead of running twice.
+        /// `duplicate` instead of running twice. For `run`, 1 to 124 bytes,
+        /// so that commit id, `run:<run-id>`, fits the session's 128-byte
+        /// `commit-id` limit; the agent returns `invalid-input` for an empty
+        /// or longer one. `compact` takes 1 to 120 bytes, for the same
+        /// reason.
         run-id: string,
         /// Instructions for this run, ahead of the agent's own. Sent on every
         /// run, so the agent holds no instructions its driver did not give it.
