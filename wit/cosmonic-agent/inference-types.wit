@@ -32,6 +32,7 @@ interface inference-types {
 
     /// Support and limits of this provider/model pair. Optional fields may be unknown.
     /// Unsupported values follow on-unrepresentable; never silently drop them.
+    @since(version = 0.5.0)
     record model-description {
         model: option<string>,
         supported-operations: supported-operations,
@@ -48,6 +49,14 @@ interface inference-types {
         /// None means unknown; some(empty) means no optional knobs.
         /// Presence advertises support, not acceptance of every possible value.
         supported-options: option<list<request-option>>,
+        /// The effort levels this model accepts, each listed once, including
+        /// any `other` name the host is configured to accept for it. A host
+        /// fills it from its model source configuration. Order carries no
+        /// meaning. Empty means only that the host knows no levels for this
+        /// model; whether the model takes an effort setting at all is what
+        /// `supported-options` answers. A level that is not listed may still
+        /// be sent: the host maps or reports it as `effort` describes.
+        effort-levels: list<effort>,
     }
 
     /// An attachment with its declared media type and byte source.
@@ -275,7 +284,9 @@ interface inference-types {
         budget(u32),
     }
 
-    /// Requested effort. Providers report adaptation when mapping to a coarser scale.
+    /// Requested effort. Providers report adaptation when mapping to a coarser
+    /// scale. `model-description.effort-levels` lists the levels a model
+    /// accepts.
     @since(version = 0.5.0)
     variant effort {
         minimal,
@@ -289,9 +300,10 @@ interface inference-types {
         /// bytes; an empty or longer name, or one that matches a level listed
         /// above, is `invalid-options` whatever `on-unrepresentable` says.
         /// A host forwards the name only to a model source configured to
-        /// accept it. Otherwise it does not send the name: under `adapt` it
-        /// ignores the option and reports `option-ignored(effort)`, and under
-        /// `refuse` it fails the request as `unrepresentable`.
+        /// accept it, and lists it in that model's `effort-levels`. Otherwise
+        /// it does not send the name: under `adapt` it ignores the option and
+        /// reports `option-ignored(effort)`, and under `refuse` it fails the
+        /// request as `unrepresentable`.
         other(string),
     }
 
