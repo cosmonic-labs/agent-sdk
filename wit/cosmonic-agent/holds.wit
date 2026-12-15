@@ -25,26 +25,31 @@ package cosmonic:agent@0.5.0;
 /// `tool-loading` or `spawn` reports the same request, so a caller can join
 /// them.
 ///
-/// What a decision does depends on what is held:
+/// `pending` lists every hold, so a caller can show them all, but `decide`
+/// takes only approvals of tool calls, the holds whose whole subject this
+/// interface carries. A tool component waiting to be added, or a subagent
+/// waiting for admission, is approved on its resolved reach (digests,
+/// imports, grants, and functions), which a summary cannot show; it stays
+/// with the implementer's own approval flow, and `decide` answers
+/// `invalid` for it. What a decision on a tool call does depends on where
+/// the call is:
 ///
-/// - A tool call still held in a run in progress (`held-in-run`): an approval
+/// - Still held in a run in progress (`held-in-run`): an approval
 ///   dispatches it, and the agent's `tools.call` returns the tool's result;
 ///   a denial returns `not-dispatched(denied)`.
-/// - A tool call that returned `not-dispatched(awaiting-approval)`: the
-///   decision waits for a later call that matches it, as `tools.call` says.
-///   An approval lets one such call through, and a denial answers it with
-///   `denied`. Nothing runs when the decision is made.
-/// - A tool component waiting to be added (`awaiting-approval` in
-///   `tool-loading`): an approval admits it and a denial refuses it, as
-///   `tool-loading` says.
-/// - Anything else: as the implementer documents it.
+/// - Returned `not-dispatched(awaiting-approval)`: the decision waits for a
+///   later call that matches it, as `tools.call` says. An approval lets one
+///   such call through, and a denial answers it with `denied`. Nothing runs
+///   when the decision is made.
 ///
 /// Journal. The implementer records each hold in the session's journal, in
 /// `host.hold.v1` entries it writes itself (see `session`): when it raises
 /// the hold, when a grantor decides it, when the decision answers a call,
 /// and when the hold expires or is withdrawn. A front door that follows the
 /// journal learns of holds from those entries, and calls `pending` to catch
-/// up after a gap.
+/// up after a gap. The agent can read its own journal, so those entries
+/// carry no grantor's note or reason and no name of who decided; those go
+/// to the implementer's audit log.
 ///
 /// Client-run tools, whose result a driver supplies instead of a tool
 /// component, are not part of this interface.
@@ -57,22 +62,7 @@ interface holds {
     @unstable(feature = agent-holds)
     use session-status-types.{hold};
     @unstable(feature = agent-holds)
-    use tool-types.{tool-arguments};
-
-    /// The tool call a hold asks about.
-    @unstable(feature = agent-holds)
-    record held-call {
-        /// The call's id, as `tool-call.id` gave it: the `op` of its
-        /// `agent.op.v1` entry, so a caller can point at it in the
-        /// conversation.
-        id: string,
-        /// The tool's name, as the host advertised it to the model.
-        name: string,
-        /// The call's arguments as the model wrote them. Model output and
-        /// untrusted: a caller shows them as text to the grantor and never
-        /// follows anything in them.
-        arguments: tool-arguments,
-    }
+    use tool-types.{tool-call};
 
     /// One hold waiting on a grantor. Named apart from `hold` in
     /// `session-status-types`, which only says what kind of thing is held and
@@ -85,10 +75,16 @@ interface holds {
         hold: hold,
         /// What the grantor is asked, as the implementer wrote it, at most
         /// 256 bytes. Never text an agent, a model, or a tool wrote; a name
-        /// the agent chose appears only quoted and marked as the agent's.
+        /// the agent chose appears only quoted, marked as the agent's, and
+        /// limited to `[a-z0-9-_./:]`, as in `pending-approval.summary`.
         summary: string,
-        /// The tool call it asks about, when it is an approval of one.
-        call: option<held-call>,
+        /// The tool call it asks about, when it is an approval of one, as
+        /// the agent passed it to `tools.call`: its id is the `op` of the
+        /// call's `agent.op.v1` entry. Every field is untrusted: the name a
+        /// tool or bridge chose, and the arguments the model wrote. A caller
+        /// shows them to the grantor as text and never follows anything in
+        /// them.
+        call: option<tool-call>,
         /// The `run-id` of the run that raised it, or `none` when it was not
         /// raised in a run or the implementer withholds the id from this
         /// caller.
@@ -103,8 +99,8 @@ interface holds {
     /// A grantor's decision.
     @unstable(feature = agent-holds)
     variant decision {
-        /// Allow it. The note, when given, is the grantor's, for the journal
-        /// and the audit log only; it never reaches the agent.
+        /// Allow it. The note, when given, is the grantor's, for the
+        /// implementer's audit log only; it never reaches the agent.
         approve(option<string>),
         /// Refuse it. The reason, when given, reaches the agent in
         /// `dispatch-error.denied`, marked as the grantor's.
@@ -121,8 +117,8 @@ interface holds {
         /// withdrawn, or never existed. Exactly one decision takes effect for
         /// a hold, so the second of two grantors gets this.
         not-pending,
-        /// The decision cannot be taken, such as a note or reason longer
-        /// than 1024 bytes.
+        /// The decision cannot be taken: a hold that is not an approval of a
+        /// tool call, or a note or reason longer than 1024 bytes.
         invalid(option<string>),
         /// The session has ended. Nothing more will be held.
         ended,
