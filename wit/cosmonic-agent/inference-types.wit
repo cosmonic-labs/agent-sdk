@@ -50,16 +50,16 @@ interface inference-types {
         /// Presence advertises support, not acceptance of every possible value.
         supported-options: option<list<request-option>>,
         /// The effort levels this model accepts, each listed once, including
-        /// any `other` name the host is configured to accept for it. A host
-        /// fills it from its model source configuration. The named levels
-        /// come first, lowest effort first, in the order `effort` declares
-        /// them (`minimal` to `maximum`). The `other` names follow, lowest
-        /// effort first, in the order the host's configuration lists them.
-        /// Where an `other` name falls among the named levels is not stated,
-        /// so a caller does not assume it is above them. Empty means only
-        /// that the host knows no levels for this model; whether the model
-        /// takes an effort setting at all is what `supported-options`
-        /// answers. A level that is not listed may still be sent: the host
+        /// any `other` name the provider is configured to accept for it. The
+        /// provider fills it from its configuration for the model. Ordered
+        /// lowest effort first, across named levels and `other` names alike:
+        /// the named levels keep the order `effort` declares them (`minimal`
+        /// to `maximum`), and the provider places each `other` name where its
+        /// configuration ranks it. Empty means only that the provider knows
+        /// no levels for this model; whether the model takes an effort
+        /// setting at all is what `supported-options` answers, and when
+        /// `supported-options` is known and lacks `effort`, the list is
+        /// empty. A level that is not listed may still be sent: the provider
         /// maps or reports it as `effort` describes.
         effort-levels: list<effort>,
     }
@@ -304,11 +304,11 @@ interface inference-types {
         /// `pro`, for one this list does not have yet. The name is 1 to 64
         /// bytes; an empty or longer name, or one that matches a level listed
         /// above, is `invalid-options` whatever `on-unrepresentable` says.
-        /// A host forwards the name only to a model source configured to
-        /// accept it, and lists it in that model's `effort-levels`. Otherwise
-        /// it does not send the name: under `adapt` it ignores the option and
-        /// reports `option-ignored(effort)`, and under `refuse` it fails the
-        /// request as `unrepresentable`.
+        /// A provider forwards the name only to a model it is configured to
+        /// accept it for, and lists it in that model's `effort-levels`.
+        /// Otherwise it does not send the name: under `adapt` it ignores the
+        /// option and reports `option-ignored(effort)`, and under `refuse` it
+        /// fails the request as `unrepresentable`.
         other(string),
     }
 
