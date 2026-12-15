@@ -115,7 +115,7 @@ Every `agent.*` entry kind is reserved, and each entry's data is JSON. A host, o
 | `agent.plan.v1` | The agent's whole current plan, replacing any earlier one |
 | `agent.context-reset.v1` | Saved state could not be read, so the harness started a fresh context |
 
-Writers may define other kinds. Readers skip kinds and fields they do not understand.
+Writers may define other kinds. Readers skip kinds and fields they do not understand. `host.*` kinds are reserved for the host, which refuses them from any other writer and stamps its own identity as their author.
 
 ### Compaction
 
