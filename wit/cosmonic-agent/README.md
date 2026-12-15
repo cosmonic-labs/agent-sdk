@@ -328,8 +328,11 @@ a tool call waiting to be allowed, a tool waiting to be added, or a change
 waiting for review. `session-status` says whether one is held for a person.
 `holds` (unstable behind `agent-holds`, which needs `agent-run` and
 `agent-session-status`) lists each pending hold, with the tool call and
-arguments it asks about, and decides it: `approve` or `deny`, each with an
-optional note.
+arguments it asks about, and decides approvals of tool calls: `approve` or
+`deny`, each with an optional note. A tool waiting to be added, or a
+subagent waiting for admission, is approved on its full reach, which this
+interface does not carry yet, so those stay with the host's own approval
+flow.
 
 - **Only a grantor's component holds it.** The host grants `holds` to a
   driver that asks a person, or to an auditor, never to the agent, a tool
@@ -344,9 +347,11 @@ optional note.
   the matching call a later run makes, as
   [Running an agent](#running-an-agent) describes.
 - **The journal records it.** The host writes `host.hold.v1` entries when it
-  raises, decides, uses, expires, or withdraws a hold. `host.*` kinds are the
-  host's own, so no other writer can forge one, and a writer that finds its
-  commit stale only because of them retries with the new journal end.
+  raises, decides, uses, expires, or withdraws a hold, without the grantor's
+  note or name, since the agent can read its journal. `host.*` kinds are the
+  host's own, so no other writer can forge one. A writer whose commit is
+  stale only because of them, with its state unchanged, retries with the
+  new journal end.
 
 Client-run tools, whose result a driver supplies, are left for later.
 
