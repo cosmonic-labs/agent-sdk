@@ -148,8 +148,16 @@ interface spawn-types {
     /// the caller.
     @unstable(feature = agent-spawn)
     record unresolved-subagent-tool-call {
-        /// The tool's name, as the implementer advertised it to the subagent.
-        name: string,
+        /// The tool's name, as the implementer advertised it to the subagent,
+        /// only when the tool comes from a component the workload declared or
+        /// the parent granted: names the parent can already see. `none` for a
+        /// tool from a component the subagent loaded itself. A loaded
+        /// component advertises its own names, so a subagent could choose
+        /// one whose tool name is any text it likes; leaving it out keeps
+        /// free text the subagent chose out of the parent's context. Which
+        /// run failed, and the kind, still tell the parent a little, and
+        /// that is expected.
+        name: option<string>,
         /// Which answer left the call unresolved.
         kind: unresolved-call-kind,
         /// Why the outcome is unknown, in the implementer's own words only;
