@@ -83,7 +83,8 @@ jobs:
             # nothing else (session-mailbox.wit, tool-component-types.wit).
             # Named tool-types.wit, every set without agent-swarm fails.
             # agent-tool-documentation and agent-tool-progress need nothing
-            # else. The last line enables every feature at once.
+            # else. agent-holds needs agent-run and agent-session-status.
+            # The last line enables every feature at once.
             feature-sets: >-
               agent-run
               agent-tool-loading
@@ -92,7 +93,8 @@ jobs:
               agent-run,agent-session-status
               agent-run,agent-session-status,agent-tool-loading,agent-spawn
               agent-run,agent-session-status,agent-tool-loading,agent-spawn,agent-swarm
-              agent-run,agent-session-status,agent-tool-loading,agent-spawn,agent-swarm,agent-tool-documentation,agent-tool-progress
+              agent-run,agent-session-status,agent-holds
+              agent-run,agent-session-status,agent-tool-loading,agent-spawn,agent-swarm,agent-tool-documentation,agent-tool-progress,agent-holds
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

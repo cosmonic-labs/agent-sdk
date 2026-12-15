@@ -320,6 +320,36 @@ which lets the component read the wall clock. Like `session` and `run`, it
 never names a session: the implementer binds the one it reports. It stays unstable until more than one
 implementer adopts it, so its shape can still change.
 
+## Holds
+
+A hold is something the host keeps at one of its gates until a grantor (a
+person, policy a person wrote, or an auditor the host installs) decides it:
+a tool call waiting to be allowed, a tool waiting to be added, or a change
+waiting for review. `session-status` says whether one is held for a person.
+`holds` (unstable behind `agent-holds`, which needs `agent-run` and
+`agent-session-status`) lists each pending hold, with the tool call and
+arguments it asks about, and decides it: `approve` or `deny`, each with an
+optional note.
+
+- **Only a grantor's component holds it.** The host grants `holds` to a
+  driver that asks a person, or to an auditor, never to the agent, a tool
+  component, or any session in the agent's tree. The agent never sees or
+  decides an approval.
+- **One id everywhere.** A hold's id is the one
+  `not-dispatched(awaiting-approval)` carries and the one `pending-approval`
+  shows, so a front door can join them.
+- **A decision applies where the hold is.** A call still held in its run gets
+  its answer at once. A call that already returned
+  `not-dispatched(awaiting-approval)` gets nothing: the decision waits for
+  the matching call a later run makes, as
+  [Running an agent](#running-an-agent) describes.
+- **The journal records it.** The host writes `host.hold.v1` entries when it
+  raises, decides, uses, expires, or withdraws a hold. `host.*` kinds are the
+  host's own, so no other writer can forge one, and a writer that finds its
+  commit stale only because of them retries with the new journal end.
+
+Client-run tools, whose result a driver supplies, are left for later.
+
 ## Versioning
 
 Every change to this package lands here first, as a pull request, before
@@ -335,17 +365,19 @@ hosts and agents adopt it.
 - Published artifacts never change. Interfaces that may still move are behind
   `@unstable` features (`agent-run`, `agent-session-status`,
   `agent-tool-loading`, `agent-spawn`, `agent-swarm`,
-  `agent-tool-documentation`, and `agent-tool-progress` today). An unstable item can change
+  `agent-tool-documentation`, `agent-tool-progress`, and `agent-holds`
+  today). An unstable item can change
   shape in any patch release, and no compatibility holds across patches for
   it, so a consumer of an unstable feature pins the exact version.
 - `agent-run` and `agent-tool-loading` can each be enabled on their own.
   `agent-session-status` requires `agent-run`. Enable all three when using
   `agent-spawn`, and all four when using `agent-swarm` (the gate on `mailbox`).
   `agent-spawn` does not resolve without its three, so neither does
-  `agent-swarm`. CI checks each of these combinations. A stable item
+  `agent-swarm`. `agent-holds` requires `agent-run` and
+  `agent-session-status`. CI checks each of these combinations. A stable item
   cannot use an unstable one, so features stabilize in that order:
   `agent-run`, then `agent-session-status` and `agent-tool-loading`, then
-  `agent-spawn`, then `agent-swarm`. `agent-tool-documentation` and
+  `agent-spawn` and `agent-holds`, then `agent-swarm`. `agent-tool-documentation` and
   `agent-tool-progress` each need no other feature and can stabilize on
   their own.
 - Versions never contain "draft".
