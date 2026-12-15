@@ -135,6 +135,12 @@ call. A component exports `tools` itself only when it is a bridge to tools
 defined elsewhere. An MCP bridge in front of an MCP server works this way: it
 lists its own definitions and parses JSON itself.
 
+The types on this boundary live in `tool-types`: tool calls and their
+arguments, definitions, responses, errors, and the content they carry (`json`,
+attachments, and tool output). `tool-types` uses no other interface, and
+`inference-types` uses these types from it, so a tool provider imports only
+`tool-types` and nothing of the model side.
+
 A typed tool is not marked as a tool in its WIT. Which components a session
 offers as tools is the host's decision, from its catalog, so any component
 with a suitable interface can serve, including one published by someone else.
