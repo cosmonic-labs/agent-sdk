@@ -44,10 +44,14 @@ interface tools {
     /// applies it to a later call in the same session, matched by identity:
     ///
     /// - A later call matches when it names the same tool, which the host
-    ///   still resolves to what it resolved the first call to, with the
-    ///   same arguments. JSON arguments match when they parse to the same
-    ///   JSON value; text arguments match byte for byte. The call id plays
-    ///   no part, since a later call has a new one.
+    ///   still resolves to the same component and function with the same
+    ///   grants (the same accounts, volumes, hosts, and credentials) it had
+    ///   for the first call, and carries the same arguments, byte for byte
+    ///   as the model wrote them, JSON or text. The host never matches by
+    ///   parsing and comparing values, so two parsers cannot disagree on
+    ///   what was approved; arguments that differ only in spacing or member
+    ///   order make a new request. The call id plays no part, since a later
+    ///   call has a new one.
     /// - While the request is undecided, a matching call returns
     ///   `awaiting-approval` again with the same id. The host never raises a
     ///   second request for the same call.
@@ -58,8 +62,11 @@ interface tools {
     ///   the call differs, a call asks a grantor afresh, under a new id.
     ///
     /// An approval never runs anything by itself. A tool runs only when an
-    /// agent calls it, inside a run, with its op recorded before the call.
-    /// Approving a pending request does not start a run either: the driver
-    /// starts the run in which the model asks again (see `run`).
+    /// agent calls it, with its op recorded before the call. Approving a
+    /// pending request does not start a run either: for an agent driven
+    /// through `run`, the driver starts the run in which the model asks
+    /// again, as `run` says. An agent driven some other way treats
+    /// `awaiting-approval` as a call that did not run, records it so, and
+    /// stops its work; how it resumes is between it and whatever drives it.
     call: async func(request: tool-call) -> result<tool-response, call-error>;
 }
