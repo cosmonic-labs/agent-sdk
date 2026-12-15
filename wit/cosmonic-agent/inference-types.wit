@@ -51,11 +51,16 @@ interface inference-types {
         supported-options: option<list<request-option>>,
         /// The effort levels this model accepts, each listed once, including
         /// any `other` name the host is configured to accept for it. A host
-        /// fills it from its model source configuration. Order carries no
-        /// meaning. Empty means only that the host knows no levels for this
-        /// model; whether the model takes an effort setting at all is what
-        /// `supported-options` answers. A level that is not listed may still
-        /// be sent: the host maps or reports it as `effort` describes.
+        /// fills it from its model source configuration. The named levels
+        /// come first, lowest effort first, in the order `effort` declares
+        /// them (`minimal` to `maximum`). The `other` names follow, lowest
+        /// effort first, in the order the host's configuration lists them.
+        /// Where an `other` name falls among the named levels is not stated,
+        /// so a caller does not assume it is above them. Empty means only
+        /// that the host knows no levels for this model; whether the model
+        /// takes an effort setting at all is what `supported-options`
+        /// answers. A level that is not listed may still be sent: the host
+        /// maps or reports it as `effort` describes.
         effort-levels: list<effort>,
     }
 
