@@ -44,27 +44,41 @@ package cosmonic:agent@0.5.0;
 ///
 /// Approvals that outlast a run. When a grantor has not decided in time,
 /// the host returns `not-dispatched(awaiting-approval)` instead of holding
-/// the call, and the request stays pending. The agent records the op as
-/// `cancelled` with the request's id, gives the model a result saying the
-/// call has not run and waits on approval (never that it was denied), lets
-/// calls already dispatched finish, starts no further model or tool call,
-/// and ends the run with `finish` `awaiting-approval`. Nothing
-/// resumes inside that run, and nothing runs when the grantor decides. The
-/// work resumes in a later run that the driver starts, once it learns of
-/// the decision or with the person's next message. The driver writes that
-/// message in its own words, or passes the person's, and never copies the
-/// call's arguments into it, since they are model output. In that
-/// run the model reads its earlier call in the conversation and asks for it
-/// again, and the host applies the decision to that call by matching its
-/// tool and arguments, as `tools.call` says: an approved call runs, and a
-/// denied one returns `denied`. A model that changes the arguments makes a
-/// new request, and one that does not ask again runs nothing.
+/// the call, and the request stays pending. The agent then:
+///
+/// 1. Records the op as `cancelled`, with `awaitingApproval` set to the
+///    request's id.
+/// 2. Gives the model a result for the call saying it has not run and waits
+///    on approval, never that it was denied.
+/// 3. Lets calls already dispatched finish, and starts no further model or
+///    tool call. Each call the reply asked for that it did not start gets a
+///    result saying it was not called, as when `max-duration` passes.
+/// 4. Ends the run with `finish` `awaiting-approval`, in at most two
+///    commits once its other calls have returned.
+///
+/// Nothing resumes inside that run, and nothing runs when the grantor
+/// decides. The work resumes in a later run that the driver starts, once it
+/// learns of the decision or with the person's next message. The driver
+/// writes that message in its own words, or passes the person's. It never
+/// copies the call's arguments into it, since they are model output, and
+/// never the grantor's note or identity. In that run the model reads
+/// its earlier call in the conversation and asks for it again under a new
+/// call id, with its op recorded like any call; the agent never re-sends the
+/// call on its own, since two results for one call id break the
+/// conversation. When the agent judges the new call to be the one it
+/// recorded with `awaitingApproval`, it may send that op's recorded
+/// arguments in place of the model's, as `tools.call` allows. The host
+/// applies the decision to the call as `tools.call` says: an approved call
+/// runs, and a denied one returns `denied`. A model that changes the
+/// arguments makes a new request, and one that does not ask again runs
+/// nothing.
 ///
 /// Precedence. Awaiting approval never overrides a stronger ending. When
 /// another call of the same run is unresolved, the run fails
 /// `unresolved-tool-call`, and when the driver cancels it, it resolves
 /// `cancelled`; the request stays pending either way, and the unresolved
-/// call must be settled before any later run goes on.
+/// call must be settled before any later run goes on. Awaiting approval
+/// does win over a limit that passed in the same run.
 ///
 /// Journal. A run keeps the session conventions in `session`: the agent
 /// writes the person's message and every step as `agent.step.v1` entries, and
