@@ -44,8 +44,8 @@ The alternative was a return shape of `tuple<stream<tool-progress>, future<resul
 - the same probe showed its future gives a guest no cancellation signal;
 - it makes the author spawn a task that outlives the function;
 - it is the streaming path that blocks in TinyGo today; and
-- a tool package that uses a type from the full `tool-types` interface pulls `inference-types` into the tool's world,
-  so the tool would import two `cosmonic:agent` interfaces it never calls and pin itself to one SDK patch version.
+- a tool package that uses a type from the full `tool-types` interface imports that interface too,
+  so the tool would import a `cosmonic:agent` interface it never calls and pin itself to one SDK patch version.
 
 The cost of the import is one small power: write-only text a person may see. A host lists it among the tool's grants like any other import.
 
