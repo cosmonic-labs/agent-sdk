@@ -138,7 +138,9 @@ interface spawn {
         /// least one run in it is in progress, counted once however many
         /// overlap, and never while the subagent waits to be admitted.
         /// Spending it halts the subagent and its subtree, as
-        /// `exhausted(max-active-time)`, until it is raised.
+        /// `exhausted(max-active-time)`, until it is raised. No interface in
+        /// this version raises a subagent's own budget, so the halt lasts
+        /// until the operator raises it or the parent ends the subagent.
         max-active-time: option<duration>,
         /// Wall-clock time from admission, idle or not. Passing it ends the
         /// subagent and its subtree, as `exhausted(max-duration)`.
