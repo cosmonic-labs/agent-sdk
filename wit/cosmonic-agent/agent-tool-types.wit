@@ -1,11 +1,134 @@
 package cosmonic:agent@0.5.0;
 
-/// Tool definitions, responses, and errors shared by tool callers and tool
-/// providers. Function-less: importing it gives no permission, so a provider that
-/// exports `tools` imports only these types, not the power to call tools.
+// The `tool-types` interface. The file name sorts it ahead of every file
+// that holds an unstable interface; see the note in .github/workflows/wit.yml.
+
+/// Tool calls, definitions, responses, and errors, and the content they carry,
+/// shared by tool callers, tool providers, and inference. Function-less, and it
+/// uses no other interface: importing it gives no permission and brings nothing
+/// else from `cosmonic:agent`, so a provider that exports `tools` imports only
+/// these types.
 @since(version = 0.5.0)
 interface tool-types {
-    use inference-types.{json, tool-output, tool-input, timeout};
+    /// UTF-8 JSON. Producers emit valid JSON; consumers parse it defensively.
+    type json = string;
+
+    /// An IANA media type, passed through to providers and tools.
+    type media-type = string;
+
+    /// An attachment with its declared media type and byte source.
+    record attachment {
+        /// The provider must support this type or report an adaptation.
+        media-type: media-type,
+        source: attachment-source,
+        /// A filename shown to people, such as `report.pdf`. Untrusted text
+        /// supplied by whoever made the attachment: render it as text, never
+        /// use it as a path, and never infer the media type from it.
+        display-name: option<string>,
+    }
+
+    variant attachment-source {
+        /// Inline bytes, the form supplied to sandboxed guests.
+        bytes(list<u8>),
+        /// Fetched by the host under the calling workload's egress policy.
+        /// The host checks egress before fetching or forwarding the URL, and
+        /// rejects fetched content whose media type differs from the declaration.
+        url(string),
+        /// An opaque id for content the host stores, issued by the host and
+        /// sealed to the session it was issued in. Agents keep it and pass it
+        /// through unchanged; the host resolves it to the bytes when it calls a
+        /// model. When a stored id exists, agents must not persist the bytes,
+        /// in the session or anywhere else. An id from another session, or one
+        /// the host no longer holds, is refused before any model is called.
+        stored(string),
+    }
+
+    /// A function call requested by the model.
+    record tool-call {
+        /// Correlates the result. The host supplies a unique id if the provider omits it.
+        id: string,
+        /// The name advertised in the request's tool list.
+        name: string,
+        /// The call's input, tagged by the named tool's `input`. Model
+        /// generated and untrusted; parse and validate defensively.
+        arguments: tool-arguments,
+    }
+
+    /// A tool call's input as the model wrote it.
+    @since(version = 0.4.0)
+    variant tool-arguments {
+        /// A JSON object, for a `json-schema` tool.
+        json(json),
+        /// The model's raw text, verbatim and never JSON parsed, for a
+        /// `grammar` or `text` tool.
+        text(string),
+    }
+
+    /// Text or attachments returned by a tool.
+    variant tool-output {
+        text(string),
+        attachment(attachment),
+    }
+
+    /// What a tool takes as input, and so how the model writes a call's
+    /// `arguments`. A tool whose input is `grammar` or `text` is a freeform
+    /// tool: the model writes text, and the call carries it as
+    /// `tool-arguments.text`.
+    ///
+    /// A provider without native freeform tools either refuses or, under
+    /// `adapt`, offers the tool as a JSON schema with one string property,
+    /// unwraps the model's string back into `text` arguments, and reports
+    /// `option-ignored(freeform-tools)` naming the tool. Callers always see
+    /// text arguments for a freeform tool. Agents can check
+    /// `supported-options` for `freeform-tools` before relying on the
+    /// grammar.
+    ///
+    /// The grammar steers the model; it is not validation. Freeform input is
+    /// untrusted text like any tool input, and the tool must validate it.
+    @since(version = 0.4.0)
+    variant tool-input {
+        /// A JSON object matching this JSON Schema. The common case.
+        json-schema(json),
+        /// Text the grammar constrains, such as a patch format.
+        grammar(grammar),
+        /// Plain text, unconstrained.
+        text,
+    }
+
+    /// A grammar the model's freeform input should match.
+    @since(version = 0.4.0)
+    record grammar {
+        syntax: grammar-syntax,
+        definition: string,
+    }
+
+    @since(version = 0.4.0)
+    enum grammar-syntax {
+        /// A Lark grammar, as OpenAI custom tools take.
+        lark,
+        /// A regular expression the whole input matches.
+        regex,
+    }
+
+    /// A time limit that passed, as whoever enforced it reports it: the
+    /// provider on a model call, and the host or the tool provider on a tool
+    /// call. Report `timed-out` only for a limit you enforced yourself. An
+    /// upstream timeout with no known figure is `temporarily-unavailable` on
+    /// a model call and `upstream` on a tool call.
+    @since(version = 0.5.0)
+    record timeout {
+        /// How long the enforcer allowed, in milliseconds. On a tool call it
+        /// counts from when the provider accepted the call, and time held for
+        /// a grantor does not count. On a model call it counts from the call,
+        /// as `request-meta.deadline-ms` does.
+        timeout-ms: u32,
+        /// Guidance on how to retry within the limit. On a tool call it is
+        /// written for the model, such as asking for less in one call or
+        /// paging through results; with `none`, the harness words the
+        /// timeout itself. On a model call it is for the caller, such as
+        /// sending a smaller request.
+        hint: option<string>,
+    }
 
     /// Claims the tool's publisher makes, unchecked unless a host checks
     /// them. Host permissions enforce access. Annotations never authorize
