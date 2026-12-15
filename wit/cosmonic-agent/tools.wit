@@ -28,45 +28,66 @@ interface tools {
     ///
     /// Held calls. A host may hold a call while it asks a grantor. The call
     /// then returns the tool's result once a grantor allows it, or
-    /// `not-dispatched(denied)` when one refuses. A host holds a call no
-    /// longer than the run it belongs to has left, or than its own cap on
-    /// holding a call. When it cannot expect a decision in that time it
-    /// returns `not-dispatched(awaiting-approval)` instead, at once or after
-    /// holding the call for a while, and always early enough before the
-    /// run's `max-duration` passes for the agent to record the call and end
-    /// its run. A host that never holds calls returns it at once. When a run is cancelled, its held calls return
-    /// `cancelled`, as `run` says, and the requests they raised are
-    /// withdrawn.
+    /// `not-dispatched(denied)` when one refuses. A call the host can tell
+    /// before dispatch would fail, an unknown tool or JSON arguments that
+    /// fail the tool's schema, returns that error and never raises a
+    /// request. A host holds a call no longer than the time the
+    /// caller's work has left, where the host knows it, and no longer than
+    /// its own cap. When it cannot expect a decision in that time, it returns
+    /// `not-dispatched(awaiting-approval)` instead, at once or after holding
+    /// the call for a while. The host picks how early, and leaves the caller
+    /// time to record the call and stop without another model call. A host
+    /// that never holds calls returns it at once. When the caller's work is
+    /// cancelled, its held calls return `cancelled` and the requests they
+    /// raised are withdrawn.
     ///
-    /// After `awaiting-approval` the request stays pending until a grantor
-    /// decides it, the host lets it expire, or the session is cleared or
-    /// ends. Its decision never reaches the call that returned it. The host
-    /// applies it to a later call in the same session, matched by identity:
+    /// Only the provider that holds the gate where a grantor is asked returns
+    /// `awaiting-approval` or `denied`. A provider that forwards the errors of
+    /// another provider behind it, such as a tool provider or a bridge,
+    /// answers that provider's `awaiting-approval` or `denied` as `upstream`,
+    /// so a tool cannot pose as a grantor.
+    ///
+    /// After `not-dispatched(awaiting-approval)` the request stays pending
+    /// until a grantor decides it, the host withdraws it or lets it expire, or
+    /// the session is cleared or ends. A host bounds how long a request waits
+    /// undecided.
+    /// The decision never reaches the call that returned the error. The host
+    /// applies it to a later call in the same session that matches:
     ///
     /// - A later call matches when it names the same tool, which the host
-    ///   still resolves to the same component and function with the same
-    ///   grants (the same accounts, volumes, hosts, and credentials) it had
-    ///   for the first call, and carries the same arguments, byte for byte
-    ///   as the model wrote them, JSON or text. The host never matches by
-    ///   parsing and comparing values, so two parsers cannot disagree on
-    ///   what was approved; arguments that differ only in spacing or member
-    ///   order make a new request. The call id plays no part, since a later
-    ///   call has a new one.
+    ///   still resolves to the same component (by digest) and function, with
+    ///   the same grants (the same accounts, volumes, and hosts, and the same
+    ///   credential bindings, whatever secret they hold now) it had for the
+    ///   first call, and carries the same arguments, byte for byte, as
+    ///   `tools.call` received them, JSON or text. The host never matches by
+    ///   parsing and comparing values, so two parsers cannot disagree on what
+    ///   was approved; arguments that differ only in spacing or member order
+    ///   make a new request. The call id plays no part, since a later call
+    ///   has a new one.
     /// - While the request is undecided, a matching call returns
-    ///   `awaiting-approval` again with the same id. The host never raises a
-    ///   second request for the same call.
+    ///   `not-dispatched(awaiting-approval)` again with the same id. The host
+    ///   never raises a second request for the same call.
     /// - An approval lets one matching call through: the host dispatches it
     ///   without asking again, and the approval is used up.
     /// - A denial answers the next matching call with `denied`.
     /// - Once a decision is used up or has expired, or when anything about
     ///   the call differs, a call asks a grantor afresh, under a new id.
     ///
+    /// A host always expires a decision no call has used. Where the host
+    /// drives the caller's work in runs, the decision expires at the latest
+    /// when the first run that starts after it was made ends.
+    ///
+    /// When the model asks again for a call the caller recorded as awaiting
+    /// a grantor, and the caller judges it the same call, the caller may send
+    /// the arguments it recorded for the first call, unchanged, in place of
+    /// the model's new ones. Those are the bytes the grantor saw, and the
+    /// host still compares them byte for byte.
+    ///
     /// An approval never runs anything by itself. A tool runs only when an
     /// agent calls it, with its op recorded before the call. Approving a
-    /// pending request does not start a run either: for an agent driven
-    /// through `run`, the driver starts the run in which the model asks
-    /// again, as `run` says. An agent driven some other way treats
-    /// `awaiting-approval` as a call that did not run, records it so, and
-    /// stops its work; how it resumes is between it and whatever drives it.
+    /// request does not start the caller's work again either; what the
+    /// caller does after `not-dispatched(awaiting-approval)`, and how its work
+    /// goes on, is up to it and whatever drives it (`run` says it for an agent
+    /// driven through `run`).
     call: async func(request: tool-call) -> result<tool-response, call-error>;
 }

@@ -160,9 +160,10 @@ interface session-status-types {
         /// Set while the implementer holds something for a person, whether
         /// or not a run is in progress. That includes a request a tool call
         /// left pending when it returned `not-dispatched(awaiting-approval)`,
-        /// until a grantor decides it. Time held during a run counts toward
-        /// that run's `run-options.max-duration`. A hold that policy or an
-        /// auditor decides does not set it.
+        /// until a grantor decides it or it expires or is withdrawn. Time
+        /// held during a run counts toward that run's
+        /// `run-options.max-duration`. A hold that policy or an auditor
+        /// decides does not set it.
         needs-input: option<hold>,
         /// The most recent run that ended. Stays set while a later run is
         /// in progress, and changes only when a run ends or when the driver

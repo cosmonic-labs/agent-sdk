@@ -77,9 +77,10 @@ interface run-types {
         /// with `max-duration` and what it has. A driver keeps its own deadline a little past this
         /// one and cancels at it. A host stops holding a tool call for a
         /// grantor before this passes and returns
-        /// `not-dispatched(awaiting-approval)`, so the agent records the call
-        /// and ends the run itself rather than abandon a call it cannot tell
-        /// from one in flight.
+        /// `not-dispatched(awaiting-approval)`, early enough for the agent to
+        /// record the call and end the run with no further model call and at
+        /// most two commits, rather than abandon a call it cannot tell from
+        /// one in flight.
         max-duration: option<duration>,
         /// Reasoning effort the person chose for this run, such as a
         /// low-effort quick question or a high-effort refactor. The agent
