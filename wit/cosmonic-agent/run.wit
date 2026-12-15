@@ -60,6 +60,12 @@ package cosmonic:agent@0.5.0;
 /// denied one returns `denied`. A model that changes the arguments makes a
 /// new request, and one that does not ask again runs nothing.
 ///
+/// Precedence. Awaiting approval never overrides a stronger ending. When
+/// another call of the same run is unresolved, the run fails
+/// `unresolved-tool-call`, and when the driver cancels it, it resolves
+/// `cancelled`; the request stays pending either way, and the unresolved
+/// call must be settled before any later run goes on.
+///
 /// Journal. A run keeps the session conventions in `session`: the agent
 /// writes the person's message and every step as `agent.step.v1` entries, and
 /// each model or tool call between `agent.op.v1` and `agent.op-result.v1`.
