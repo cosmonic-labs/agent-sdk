@@ -78,7 +78,8 @@ agent's loop of model and tool calls, a reply out.
   `cancelled` once nothing of the run is still running. A driver that wants
   only the outcome still reads and discards events.
 - **Unknown tool outcomes.** A tool call that may or may not have taken
-  effect stops the run: the agent records it as unresolved and fails with
+  effect stops the run (a timeout on a tool marked read-only aside; see
+  `tool-annotations`): the agent records it as unresolved and fails with
   `unresolved-tool-call`, naming the call, so a host can tell the person to
   check it before asking again.
 - **One run at a time per session.** The driver enforces it. The agent's own
