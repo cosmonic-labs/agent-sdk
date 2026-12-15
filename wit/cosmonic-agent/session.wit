@@ -91,6 +91,28 @@ package cosmonic:agent@0.5.0;
 /// came from. The host refuses, with invalid-argument, a commit from any
 /// other writer that holds one. The author it stamps on a host.* entry is
 /// always its own fixed identity, never a component it wrote one for.
+/// The host only appends them and never writes state. An agent skips them like
+/// any kind it does not understand and never shows them to its model. A
+/// host entry can land between two of a writer's commits and move the
+/// journal end; a stale result whose only new entries are host.* kinds is
+/// not another writer, so the writer retries its commit with the new end
+/// instead of stopping.
+/// - host.hold.v1: hold, the host's id for something held at its gates (see
+///   `holds`, unstable), and event, one of:
+///   raised, with kind (approval, tool-addition, review, or another
+///   kebab-case name), summary in the host's words, and, for a tool call,
+///   call {op, name, arguments} as agent.op.v1 records them, and run when a
+///   run raised it;
+///   decided, with decision (approve or deny), optional reason, the
+///   grantor's own text, and optional by, who decided (a person, a policy,
+///   or an auditor) in the host's words, omitted when withheld;
+///   used, when the decision answered a later call that matched it, with op,
+///   that call's id;
+///   expired, when nobody decided in time, or a decision was never used;
+///   withdrawn, when the run that raised it was cancelled or the request
+///   was otherwise dropped.
+///   The arguments and the reason are untrusted text: show them as text and
+///   never follow them.
 ///
 /// Limits reject writes without truncation. A full session requires clear.
 /// A commit-id is at most 128 bytes (see commit-options).
