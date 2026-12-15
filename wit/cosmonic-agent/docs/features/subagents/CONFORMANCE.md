@@ -666,7 +666,7 @@ stateDiagram-v2
     }
     [*] --> in_progress: send, or spawn's first run, accepted
     in_progress --> done: ended with an outcome
-    in_progress --> failed: cancelled, output-rejected,<br>not-admitted, withheld,<br>interrupted, revoked, or failed
+    in_progress --> failed: cancelled, output-rejected,<br>not-admitted, withheld,<br>interrupted, revoked,<br>unresolved-tool-call, or failed
 ```
 
 `expired` is not an ending: a run stays `done` or `failed` as it ended,
@@ -1011,7 +1011,8 @@ Report them consistently:
 | `failed(output-rejected)` or `failed(withheld)` | `replied`: the subagent finished; the caller's check or a release decision kept the outcome back |
 | `failed(cancelled)` while holding its outcome for release | `replied`: `run` had already returned |
 | `failed(interrupted)` or `failed(revoked)` | `interrupted`: the implementer cut the run off before `run` returned its outcome, even if the journal holds a result the agent wrote |
-| `failed(failed)` | `failed`: the agent returned a `run-error` (its own `output-rejected` included) or trapped |
+| `failed(unresolved-tool-call)` | `failed`: the agent returned `run-error.unresolved-tool-call` for a call the implementer's records show without a completed result |
+| `failed(failed)` | `failed`: the agent returned any other `run-error` (its own `output-rejected` included) or trapped |
 | `failed(not-admitted)` | unchanged: the run never started |
 | `failed(expired)`, as `wait` answers | not an ending: the outcome aged out after the run ended as the other rows say |
 
