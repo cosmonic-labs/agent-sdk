@@ -75,7 +75,11 @@ interface run-types {
         /// for a grantor, a question for the person) does count. The agent
         /// stops starting model and tool calls once it passes, and finishes
         /// with `max-duration` and what it has. A driver keeps its own deadline a little past this
-        /// one and cancels at it.
+        /// one and cancels at it. A host stops holding a tool call for a
+        /// grantor before this passes and returns
+        /// `not-dispatched(awaiting-approval)`, so the agent records the call
+        /// and ends the run itself rather than abandon a call it cannot tell
+        /// from one in flight.
         max-duration: option<duration>,
         /// Reasoning effort the person chose for this run, such as a
         /// low-effort quick question or a high-effort refactor. The agent
@@ -283,7 +287,9 @@ interface run-types {
     /// `max-duration`) is the finish only when it stopped the run before a
     /// call the run would otherwise have made, such as the tool calls a
     /// reply asked for, and `input-required` only when the last assistant
-    /// step is the agent's own question.
+    /// step is the agent's own question. A run the agent ended because a
+    /// tool call returned `not-dispatched(awaiting-approval)` finishes
+    /// `other("awaiting-approval")`, even when a limit passed too.
     @unstable(feature = agent-run)
     variant finish {
         /// The agent ended its reply.
@@ -322,6 +328,12 @@ interface run-types {
         /// the filter.
         content-filter,
         /// A reason not captured above. Diagnostic detail; never parse it.
+        ///
+        /// One value has a meaning until a release names it as a case:
+        /// `awaiting-approval`, for a run the agent ended because a tool call
+        /// returned `not-dispatched(awaiting-approval)` (see `run`). A driver
+        /// may route on that exact value, as on any `finish`, and learns what
+        /// is pending from the host, never from the agent.
         other(string),
     }
 
