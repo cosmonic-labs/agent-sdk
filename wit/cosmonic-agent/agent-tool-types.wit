@@ -224,6 +224,22 @@ interface tool-types {
         cancelled,
         /// The provider's time limit passed before execution could start.
         timed-out(timeout),
+        /// A grantor (a person, policy, or an auditor) has been asked and has
+        /// not decided, and the host will not hold this call open any longer.
+        /// Nothing ran, and nothing will run on this call: the request stays
+        /// pending, and its decision applies to a later call with the same
+        /// tool and arguments, in a later run (see `tools.call`). Not a
+        /// refusal: the harness records the op as `cancelled`, tells the
+        /// model the call has not run and waits on approval, never that it
+        /// was denied, starts no further model or tool call, and ends the
+        /// run with `finish` `other("awaiting-approval")`.
+        ///
+        /// Carries the host's id for the pending request, the one its
+        /// approval interface, its audit log, and `pending-approval.id` use
+        /// for it. Never empty, at most 128 bytes, and never reused in the
+        /// session. Opaque: a harness records it on the op's result and
+        /// never parses it or shows it to the model.
+        awaiting-approval(string),
         /// Diagnostic detail; never parse it to determine dispatch state.
         other(option<string>),
     }
