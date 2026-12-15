@@ -100,6 +100,15 @@ world compact-client {
     import compact;
 }
 
+/// The power to see and decide what is held for a session: only the `holds`
+/// import. For a component that acts for a grantor, such as an adapter that
+/// serves an approvals endpoint or an auditor that decides by policy. Never
+/// granted to an agent or a tool component.
+@unstable(feature = agent-holds)
+world hold-client {
+    import holds;
+}
+
 /// A component that only documents a typed tool: it exports
 /// `tool-documentation` and imports nothing. It is composed into the tool,
 /// so the composed component exports the tool's own interfaces and this

@@ -128,8 +128,8 @@ interface tool-component-types {
     /// Also how `spawn-types` shows a pending subagent.
     @unstable(feature = agent-tool-loading)
     record pending-approval {
-        /// Implementer-issued, to match the approval interface and audit
-        /// log.
+        /// Implementer-issued, to match the audit log and the hold's id in
+        /// `holds` (unstable behind `agent-holds`).
         id: string,
         /// What the grantor is asked, as the implementer wrote it. Never the
         /// caller's free text; a name the caller chose appears only quoted,
