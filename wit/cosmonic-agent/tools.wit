@@ -25,5 +25,41 @@ interface tools {
     /// no result. Without a terminal response, treat its effects as unknown.
     /// A host may cap the response's output and note the original size; see
     /// `tool-response`.
+    ///
+    /// Held calls. A host may hold a call while it asks a grantor. The call
+    /// then returns the tool's result once a grantor allows it, or
+    /// `not-dispatched(denied)` when one refuses. A host holds a call no
+    /// longer than the run it belongs to has left, or than its own cap on
+    /// holding a call. When it cannot expect a decision in that time it
+    /// returns `not-dispatched(awaiting-approval)` instead, at once or after
+    /// holding the call for a while, and always early enough before the
+    /// run's `max-duration` passes for the agent to record the call and end
+    /// its run. A host that never holds calls returns it at once. When a run is cancelled, its held calls return
+    /// `cancelled`, as `run` says, and the requests they raised are
+    /// withdrawn.
+    ///
+    /// After `awaiting-approval` the request stays pending until a grantor
+    /// decides it, the host lets it expire, or the session is cleared or
+    /// ends. Its decision never reaches the call that returned it. The host
+    /// applies it to a later call in the same session, matched by identity:
+    ///
+    /// - A later call matches when it names the same tool, which the host
+    ///   still resolves to what it resolved the first call to, with the
+    ///   same arguments. JSON arguments match when they parse to the same
+    ///   JSON value; text arguments match byte for byte. The call id plays
+    ///   no part, since a later call has a new one.
+    /// - While the request is undecided, a matching call returns
+    ///   `awaiting-approval` again with the same id. The host never raises a
+    ///   second request for the same call.
+    /// - An approval lets one matching call through: the host dispatches it
+    ///   without asking again, and the approval is used up.
+    /// - A denial answers the next matching call with `denied`.
+    /// - Once a decision is used up or has expired, or when anything about
+    ///   the call differs, a call asks a grantor afresh, under a new id.
+    ///
+    /// An approval never runs anything by itself. A tool runs only when an
+    /// agent calls it, inside a run, with its op recorded before the call.
+    /// Approving a pending request does not start a run either: the driver
+    /// starts the run in which the model asks again (see `run`).
     call: async func(request: tool-call) -> result<tool-response, call-error>;
 }
