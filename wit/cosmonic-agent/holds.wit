@@ -42,14 +42,14 @@ package cosmonic:agent@0.5.0;
 ///   such call through, and a denial answers it with `denied`. Nothing runs
 ///   when the decision is made.
 ///
-/// Journal. The implementer records each hold in the session's journal, in
-/// `host.hold.v1` entries it writes itself (see `session`): when it raises
-/// the hold, when a grantor decides it, when the decision answers a call,
-/// and when the hold expires or is withdrawn. A front door that follows the
-/// journal learns of holds from those entries, and calls `pending` to catch
-/// up after a gap. The agent can read its own journal, so those entries
-/// carry no grantor's note or reason and no name of who decided; those go
-/// to the implementer's audit log.
+/// Following holds. `watch` streams each change to the session's holds to
+/// the caller, so a caller learns of a hold when it is raised and of what
+/// became of it, without polling `pending`. Each event carries the `op` of
+/// the tool call it concerns, which places it in the conversation the
+/// agent's own journal entries draw: the open `agent.op.v1` of a call
+/// still held in a run, or the `agent.op-result.v1` with `awaitingApproval`
+/// of a call that returned. Holds are never written to the agent's journal,
+/// which the agent can read and clear.
 ///
 /// Client-run tools, whose result a driver supplies instead of a tool
 /// component, are not part of this interface.
@@ -107,6 +107,45 @@ interface holds {
         deny(option<string>),
     }
 
+    /// What became of a hold, as a grantor's decision or the implementer's
+    /// own handling settled it.
+    @unstable(feature = agent-holds)
+    variant hold-change {
+        /// Raised, with what `pending` shows for it. A watch also opens with
+        /// one of these for each hold pending when it began.
+        raised(pending-hold),
+        /// A grantor approved it. Who, and any note, go to the implementer's
+        /// audit log only.
+        approved,
+        /// A grantor refused it. Who, and any reason, go to the implementer's
+        /// audit log only.
+        denied,
+        /// The decision answered a call: the held call itself, or a later
+        /// call that matched it.
+        used,
+        /// Nobody decided it in time, or a decision was never used.
+        expired,
+        /// The request was dropped undecided: the run that raised it was
+        /// cancelled, or the session was cleared.
+        withdrawn,
+        /// A change this version does not name, by its kebab-case name,
+        /// never empty. Read `pending` to see where holds stand.
+        other(string),
+    }
+
+    /// One change to one hold.
+    @unstable(feature = agent-holds)
+    record hold-event {
+        /// The hold's id.
+        id: string,
+        /// The `op` of the tool call this event concerns: for `used`, the
+        /// call the decision answered; otherwise the call that raised the
+        /// hold. `none` for a hold that is not a tool call.
+        op: option<string>,
+        /// What happened.
+        change: hold-change,
+    }
+
     /// Why holds could not be listed or a decision was not taken.
     @unstable(feature = agent-holds)
     variant hold-error {
@@ -134,9 +173,29 @@ interface holds {
     @unstable(feature = agent-holds)
     pending: async func() -> result<list<pending-hold>, hold-error>;
 
+    /// Follow the session's holds.
+    ///
+    /// The stream opens with a `raised` event for each hold pending when the
+    /// watch began, oldest first, then each change to any hold, in order.
+    /// Unlike a status, events are not coalesced: a reader that falls behind
+    /// slows nothing else, and the implementer ends the watch with
+    /// `unavailable` rather than drop an event.
+    ///
+    /// The future says why the stream ended, and resolves only once it has.
+    /// `ok` means the caller dropped the stream. An error is `ended` when the
+    /// session ended, `denied` when this caller's access was withdrawn, or
+    /// `unavailable` when the implementer could not keep the watch going.
+    /// After `unavailable` the caller may watch again; the new stream opens
+    /// with the holds pending then, so it misses only changes to holds that
+    /// were raised and settled in between.
+    ///
+    /// An implementer bounds how many watches a caller holds open at once.
+    /// Past that bound, `watch` returns `unavailable` without starting one.
+    @unstable(feature = agent-holds)
+    watch: async func() -> result<tuple<stream<hold-event>, future<result<_, hold-error>>>, hold-error>;
+
     /// Decide the hold with this id. Takes effect at once, as the interface
-    /// describes, and the implementer records it in `host.hold.v1` before it
-    /// returns. The first decision wins; a later one returns `not-pending`.
+    /// describes. The first decision wins; a later one returns `not-pending`.
     @unstable(feature = agent-holds)
     decide: async func(id: string, decision: decision) -> result<_, hold-error>;
 }
