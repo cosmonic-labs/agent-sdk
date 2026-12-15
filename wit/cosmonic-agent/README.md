@@ -82,6 +82,17 @@ agent's loop of model and tool calls, a reply out.
   `tool-annotations`): the agent records it as unresolved and fails with
   `unresolved-tool-call`, naming the call, so a host can tell the person to
   check it before asking again.
+- **Approvals that outlast a run.** A tool call the host holds for a
+  grantor waits inside the run, but never past what the run has left. When
+  the host stops holding it undecided, it returns
+  `not-dispatched(awaiting-approval)` with its id for the request, which
+  stays pending. The agent records the op as `cancelled`, tells the model
+  the call has not run and waits on approval, and ends the run with
+  `finish` `other("awaiting-approval")`. A decision never runs anything by
+  itself: the driver starts a later run, the model asks for the call again,
+  and the host matches that call to the request by its tool and arguments,
+  then runs it once if approved or answers `denied`. `tools.call` has the
+  matching rules.
 - **One run at a time per session.** The driver enforces it. The agent's own
   `busy` check is a backstop against two drivers on one session.
 - **Limits.** `max-steps`, `max-total-tokens` and `max-duration` (counted from
@@ -113,7 +124,9 @@ host checks JSON arguments against the tool's schema; a grammar steers the
 model but is not checked, so a tool validates its own text input.
 
 Errors say what is known. `not-dispatched` means this attempt had no effect;
-`outcome-unknown` means it may have. `tools.list` fails with `list-error`
+`outcome-unknown` means it may have. `not-dispatched(awaiting-approval)` is
+the one that ends a run without being a failure: the call waits on a grantor
+past this run (see [Running an agent](#running-an-agent)). `tools.list` fails with `list-error`
 rather than returning an empty list. A host may cap a tool's output and note
 the original size.
 
