@@ -5,7 +5,7 @@ package cosmonic:agent@0.5.0;
 /// exports `tools` imports only these types, not the power to call tools.
 @since(version = 0.5.0)
 interface tool-types {
-    use inference-types.{json, tool-output, tool-input};
+    use inference-types.{json, tool-output, tool-input, timeout};
 
     /// Claims the tool's publisher makes, unchecked unless a host checks
     /// them. Host permissions enforce access. Annotations never authorize
@@ -15,9 +15,10 @@ interface tool-types {
         /// Whether the tool only reads. A harness may continue a run after
         /// `outcome-unknown(timed-out)` on a tool whose `read-only` is
         /// `some(true)`: it records the call as failed rather than
-        /// unresolved, and the model reads the timeout. The harness does not
-        /// retry the call itself. Any other unknown outcome, or a timeout
-        /// with `none` or `some(false)`, stays unresolved. A host should pass
+        /// unresolved, and the model reads the timeout (its `timeout.hint`,
+        /// when there is one). The harness does not retry the call itself.
+        /// Any other unknown outcome, or a timeout with `none` or
+        /// `some(false)`, stays unresolved. A host should pass
         /// `read-only` through only when it has checked the claim against
         /// the tool's grants, and send `none` or `some(false)` otherwise, for
         /// example for any tool that can write files or make network
@@ -85,18 +86,6 @@ interface tool-types {
         is-error: bool,
     }
 
-    /// A deadline that elapsed on a tool call, as the host that enforced it
-    /// reports it.
-    @since(version = 0.5.0)
-    record timeout {
-        /// The deadline that elapsed, in milliseconds.
-        deadline-ms: u64,
-        /// Guidance for the model on how to retry within the limit, such as
-        /// asking for less in one call or paging through results. With
-        /// `none`, the harness words the timeout for the model itself.
-        hint: option<string>,
-    }
-
     /// This attempt did not start tool execution and produced no tool effects.
     @since(version = 0.5.0)
     variant dispatch-error {
@@ -110,7 +99,8 @@ interface tool-types {
         /// A grantor (a person, policy, or an auditor) refused execution.
         denied(string),
         cancelled,
-        /// The deadline elapsed before execution could start.
+        /// The time limit passed after dispatch, before execution could
+        /// start.
         timed-out(timeout),
         /// Diagnostic detail; never parse it to determine dispatch state.
         other(string),
@@ -123,7 +113,7 @@ interface tool-types {
         upstream(string),
         /// Cancellation was requested; execution may continue.
         cancelled,
-        /// The execution deadline elapsed; execution may continue.
+        /// The time limit passed during execution; execution may continue.
         timed-out(timeout),
         /// Diagnostic detail; never parse it to determine effects.
         other(string),
