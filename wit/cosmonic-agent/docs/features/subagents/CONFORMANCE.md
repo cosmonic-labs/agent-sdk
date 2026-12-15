@@ -1501,10 +1501,13 @@ and pending states with ids only.
 A subagent whose run finishes `other` with text shows an empty string there at every depth.
 A subagent given no `spawn` lists no sessions, and no subagent's listing shows its parent or siblings.
 A subagent spawned with a `structured-only` shape whose schema allows only a boolean
-calls a tool with a call id that holds an arbitrary marker string, abandons the call,
+calls a tool the workload declared, with a call id that holds an arbitrary marker string, abandons the call,
 and fails its run `unresolved-tool-call`:
 the parent's `failed(unresolved-tool-call)` carries the tool's advertised name, the kind, and the implementer's own detail,
 and the marker appears nowhere the parent can read, through `wait`, `watch-run`, or `last-sent-run`.
+A subagent loads a tool component whose tool name is a marker string, calls that tool, abandons the call,
+and fails its run `unresolved-tool-call`:
+the parent's `failed(unresolved-tool-call)` has `name` `none`, and the marker appears nowhere the parent can read.
 
 ### 13.17 Disabled powers
 
