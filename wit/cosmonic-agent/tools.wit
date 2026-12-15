@@ -9,8 +9,7 @@ package cosmonic:agent@0.5.0;
 /// components dispatches to them and never links them (see CONFORMANCE 3.17).
 @since(version = 0.4.0)
 interface tools {
-    use inference-types.{tool-call};
-    use tool-types.{tool-def, tool-response, call-error, list-error};
+    use tool-types.{tool-call, tool-def, tool-response, call-error, list-error};
 
     /// All tools offered by this provider. Fails rather than returning an empty
     /// list when the tools cannot be described, so a caller can tell "none" from
