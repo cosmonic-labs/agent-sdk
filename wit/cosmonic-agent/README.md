@@ -346,12 +346,11 @@ flow.
   `not-dispatched(awaiting-approval)` gets nothing: the decision waits for
   the matching call a later run makes, as
   [Running an agent](#running-an-agent) describes.
-- **The journal records it.** The host writes `host.hold.v1` entries when it
-  raises, decides, uses, expires, or withdraws a hold, without the grantor's
-  note or name, since the agent can read its journal. `host.*` kinds are the
-  host's own, so no other writer can forge one. A writer whose commit is
-  stale only because of them, with its state unchanged, retries with the
-  new journal end.
+- **`watch` follows them.** It streams each hold as it is raised and what
+  became of it (approved, denied, used, expired, or withdrawn), each with
+  the `op` of the tool call it concerns, so a caller learns of holds without
+  polling. Holds are never written to the agent's journal, which the agent
+  can read and clear.
 
 Client-run tools, whose result a driver supplies, are left for later.
 
