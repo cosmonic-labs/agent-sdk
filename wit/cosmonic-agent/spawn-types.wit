@@ -325,9 +325,11 @@ interface spawn-types {
     variant run-blocked-reason {
         /// The subagent is waiting on a grantor before its first run.
         admission,
-        /// A tool call or load waits on a grantor. When a person is asked,
-        /// this is the same condition that sets `needs-input` in the
-        /// subagent's `live` status, seen at run level.
+        /// A tool call or load waits on a grantor, or the run has not started
+        /// because a request an earlier run's call left pending
+        /// (`not-dispatched(awaiting-approval)`) is undecided (see `spawn`).
+        /// When a person is asked, this is the same condition that sets
+        /// `needs-input` in the subagent's `live` status, seen at run level.
         tool-approval,
         /// Policy holds the outcome for release.
         outcome-release,
