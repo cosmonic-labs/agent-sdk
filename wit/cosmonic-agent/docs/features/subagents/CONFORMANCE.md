@@ -226,7 +226,7 @@ A new value is checked like the first, and one that fails leaves the old value s
 Section 10.13 says what a change does to work under way.
 
 **Reading it.** The root reads what is left through `session-tree.get-lineage` (10.5), as any session does.
-For a root, `remaining.tokens` and `remaining.duration` are always set,
+For a root, `remaining.tokens` and `remaining.active-time` are always set, `remaining.duration` is always `none`,
 `remaining.runs` is set only when `max-runs` is, and the ancestor figures repeat the root's own, coarse.
 No interface reports the configured values to a guest, except as `max` in an `over-limit` answer (10.6).
 The host shows the operator each root's resolved budget, and for each item whether the binding or a default supplied it,
@@ -1122,6 +1122,8 @@ The halt lifts by itself, in the same step as that settlement and with no act by
 as soon as settled usage plus reservations is below the budget again.
 It lifts the same way when an operator or person raises the budget (10.13).
 An active-time budget holds no reservations, so only raising it lifts its halt.
+No interface in this version raises a subagent's own budget,
+so a subagent halted on its own budget stays halted until the operator raises it or its parent ends the subagent.
 
 The broker never queues a call against a budget.
 A model call it refused stays refused, a run that ended on that refusal stays ended,
