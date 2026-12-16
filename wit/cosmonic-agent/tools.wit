@@ -26,68 +26,41 @@ interface tools {
     /// A host may cap the response's output and note the original size; see
     /// `tool-response`.
     ///
-    /// Held calls. A host may hold a call while it asks a grantor. The call
-    /// then returns the tool's result once a grantor allows it, or
-    /// `not-dispatched(denied)` when one refuses. A call the host can tell
-    /// before dispatch would fail, an unknown tool or JSON arguments that
-    /// fail the tool's schema, returns that error and never raises a
-    /// request. A host holds a call no longer than the time the
-    /// caller's work has left, where the host knows it, and no longer than
-    /// its own cap. When it cannot expect a decision in that time, it returns
-    /// `not-dispatched(awaiting-approval)` instead, at once or after holding
-    /// the call for a while. The host picks how early, and leaves the caller
-    /// time to record the call and stop without another model call. A host
-    /// that never holds calls returns it at once. When the caller's work is
-    /// cancelled, its held calls return `cancelled` and the requests they
-    /// raised are withdrawn.
+    /// Held calls. A host may hold a call while it asks a grantor (a person,
+    /// policy, or an auditor). The call then returns the tool's result, or
+    /// `not-dispatched(denied)`. An unknown tool, or JSON arguments that fail
+    /// the tool's schema, returns that error and asks no one.
     ///
-    /// Only the provider that holds the gate where a grantor is asked returns
-    /// `awaiting-approval` or `denied`. A provider that forwards the errors of
-    /// another provider behind it, such as a tool provider or a bridge,
-    /// answers that provider's `awaiting-approval` or `denied` as `upstream`,
-    /// so a tool cannot pose as a grantor.
+    /// A host holds a call no longer than the caller's work has left, where
+    /// it knows that, and no longer than its own cap. Past that it returns
+    /// `not-dispatched(awaiting-approval)`, early enough for the caller to
+    /// record the call and stop; a host that never holds calls returns it at
+    /// once. The request stays pending until it is decided, withdrawn, or
+    /// expires, or the session is cleared or ends. Cancelling the caller's
+    /// work returns `cancelled` from its held calls and withdraws their
+    /// requests.
     ///
-    /// After `not-dispatched(awaiting-approval)` the request stays pending
-    /// until a grantor decides it, the host withdraws it or lets it expire, or
-    /// the session is cleared or ends. A host bounds how long a request waits
-    /// undecided.
-    /// The decision never reaches the call that returned the error. The host
-    /// applies it to a later call in the same session that matches:
+    /// The decision applies to a later call in the session, never to the one
+    /// that returned. A call matches when it names the same tool, resolved to
+    /// the same component digest and function, with the same grants
+    /// (accounts, volumes, hosts, and credential bindings, whatever secret
+    /// they hold now), and carries the same argument bytes. The host compares
+    /// bytes, never parsed values, and the call id plays no part.
     ///
-    /// - A later call matches when it names the same tool, which the host
-    ///   still resolves to the same component (by digest) and function, with
-    ///   the same grants (the same accounts, volumes, and hosts, and the same
-    ///   credential bindings, whatever secret they hold now) it had for the
-    ///   first call, and carries the same arguments, byte for byte, as
-    ///   `tools.call` received them, JSON or text. The host never matches by
-    ///   parsing and comparing values, so two parsers cannot disagree on what
-    ///   was approved; arguments that differ only in spacing or member order
-    ///   make a new request. The call id plays no part, since a later call
-    ///   has a new one.
-    /// - While the request is undecided, a matching call returns
-    ///   `not-dispatched(awaiting-approval)` again with the same id. The host
-    ///   never raises a second request for the same call.
-    /// - An approval lets one matching call through: the host dispatches it
-    ///   without asking again, and the approval is used up.
-    /// - A denial answers the next matching call with `denied`.
-    /// - Once a decision is used up or has expired, or when anything about
-    ///   the call differs, a call asks a grantor afresh, under a new id.
+    /// - Undecided: a matching call returns `awaiting-approval` with the same
+    ///   id, and raises no second request.
+    /// - Approved: one matching call is dispatched, and the approval is used
+    ///   up.
+    /// - Denied: the next matching call returns `denied`.
+    /// - Any other call asks a grantor afresh, under a new id.
     ///
-    /// A host always expires a decision no call has used. Where the host
-    /// drives the caller's work in runs, the decision expires at the latest
-    /// when the first run that starts after it was made ends.
+    /// A host expires a decision no call has used. A caller may send the
+    /// arguments it recorded for a waiting call in place of the model's new
+    /// ones; `run` says when an agent does. Approving runs nothing by itself:
+    /// a tool runs only when an agent calls it.
     ///
-    /// A caller may always send, unchanged, the arguments it recorded for a
-    /// call that waits on a grantor, in place of the model's new ones. Those
-    /// are the bytes the grantor saw, and the host still compares them byte
-    /// for byte. When to do so is the caller's to judge; `run` says when an
-    /// agent driven through `run` does.
-    ///
-    /// An approval never runs anything by itself. A tool runs only when an
-    /// agent calls it, with its op recorded before the call. Approving a
-    /// request does not start the caller's work again either; what the
-    /// caller does after `not-dispatched(awaiting-approval)`, and how its work
-    /// goes on, is up to it and whatever drives it (`run` says it for an agent
-    /// driven through `run`).
+    /// Only the provider that asks the grantor returns `awaiting-approval` or
+    /// `denied`. A provider that forwards another's errors returns them as
+    /// `upstream`, so a tool cannot pose as a grantor.
     call: async func(request: tool-call) -> result<tool-response, call-error>;
 }
