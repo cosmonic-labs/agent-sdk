@@ -200,7 +200,7 @@ The model can still ask for a tool it saw on an earlier call. Treat that call as
 
 Nothing runs in any of the three, so the run never stops on an unknown outcome here.
 
-When the model replies with tool calls, pass each `tool-call` to `tools.call` exactly as it came, with the same id, name and arguments, and record those arguments as the op's `rawArguments`. Never parse or rebuild the arguments. The one exception is a call the model asks for again after it waited on approval, described under [End the run when a call waits on approval](#end-the-run-when-a-call-waits-on-approval):
+When the model replies with tool calls, pass each `tool-call` to `tools.call` exactly as it came, with the same id, name and arguments, and record those arguments as the op's `rawArguments`. Never parse or rebuild the arguments. The one exception is a call the model asks for again after it waited on approval, described under [End the run when a call waits on approval](#end-the-run-when-a-call-waits-on-approval). To judge that case you may read the arguments, but you send either the recorded string or the model's, never one you built:
 
 - A `json` argument is checked by the host against the tool's schema.
 - A `text` argument, for a `grammar` or `text` tool, is the model's raw text and must never be parsed as JSON.
@@ -254,9 +254,13 @@ The conventions in [`session.wit`](../../wit/cosmonic-agent/session.wit) reserve
 3. Let calls already dispatched finish and record them. Dispatch no further tool calls. For each call the reply asked for that you did not start, give the model a result saying it was not called, as you would when `max-duration` passes.
 4. Make no further model call, and end the run with `finish` `awaiting-approval`, in at most two commits once your other calls have returned. If another call of the run is unresolved, fail the run with `unresolved-tool-call` instead, as step 5 describes; a cancelled run still resolves `cancelled`.
 
-The driver starts a later run once the grantor decides, or with the person's next message. In that run the model sees its earlier call and asks for it again, under a new call id, with its op recorded like any other. Do not re-send the call yourself at the start of the next run.
+The driver starts a later run once the grantor decides, or with the person's next message. A driver that writes that message itself tells the model each earlier call that waited has not run and to ask for it again if it still wants it, without saying whether it was approved or denied. Told only that the request was decided, some models report the work as done, and others decline to ask again in case it was denied. In that run the model sees its earlier call and asks for it again, under a new call id, with its op recorded like any other. Do not re-send the call yourself at the start of the next run.
 
-The host matches the new call to the pending request by tool, grants, and the argument bytes `tools.call` receives: it runs the call if approved, or answers `denied`. A model may not write a long argument the same way twice, so when you judge the new call to be the one you recorded with `awaitingApproval` (same tool, same meaning), send the `rawArguments` that op recorded instead of the model's new bytes. Those are the bytes the grantor saw, and the host still compares them exactly. If you cannot tell, pass the model's arguments as they came; at worst the host raises a new request.
+The host matches the new call to the pending request by tool, grants, and the argument bytes `tools.call` receives: it runs the call if approved, or answers `denied`. Models often write a call again with small changes. When the new call is the recorded one written again (same tool and target, differing only in detail such as member order, spacing, or a patch's line counts), send the `rawArguments` of the op you recorded with `awaitingApproval` instead of the model's new bytes. Those are the bytes the grantor saw, and the host still compares them exactly.
+
+- Record the arguments you sent as the new op's `rawArguments`, keep what the model wrote in its step, and say in the result you give the model that the call went as first written.
+- Use each recorded call this way once, for the first call that fits it. When several fit, use the oldest.
+- A call that changes what is done (other content, another amount, another message) is a new call, even on the same target. So is a call to another tool or target. Pass the model's arguments as they came, as you do when you cannot tell, and the host raises a new request.
 
 ## 5. Handle unknown outcomes and timeouts
 

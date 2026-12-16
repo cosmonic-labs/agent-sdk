@@ -92,9 +92,11 @@ agent's loop of model and tool calls, a reply out.
   the driver starts a later run, the model asks for the call again, and the
   host matches that call to the request by its tool, the tool's grants, and
   the argument bytes `tools.call` receives, then runs it once if approved or
-  answers `denied`. An agent that judges the new call to be the same one may
-  send the arguments it recorded for the first, and a decision no call uses
-  expires. `tools.call` has the matching rules.
+  answers `denied`. When the new call is the recorded one written again, the
+  agent sends the arguments it recorded for the first, once. A resume message
+  the driver writes itself says the call has not run, never how it was
+  decided. A decision no call uses expires. `run` and `tools.call` have the
+  rules.
 - **One run at a time per session.** The driver enforces it. The agent's own
   `busy` check is a backstop against two drivers on one session.
 - **Limits.** `max-steps`, `max-total-tokens` and `max-duration` (counted from
