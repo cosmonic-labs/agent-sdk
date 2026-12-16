@@ -53,8 +53,9 @@ interface inference-types {
         /// model, lowest first, each once. Named levels keep `effort`'s order,
         /// and the provider places each `other` name where its configuration
         /// ranks it. Empty when the provider knows none, or when
-        /// `supported-options` lacks `effort`. An unlisted level may still be
-        /// sent; `effort` says what happens.
+        /// `supported-options` is known and lacks `effort`; an empty list
+        /// alone does not mean the model takes no effort setting. An unlisted
+        /// level may still be sent; `effort` says what happens.
         effort-levels: list<effort>,
     }
 
