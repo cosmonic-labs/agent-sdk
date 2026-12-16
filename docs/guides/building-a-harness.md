@@ -270,7 +270,7 @@ This is a trade-off. The annotation is the publisher's claim. A host should pass
 
 ### Word the timeout
 
-A timeout carries no text ([#4](https://github.com/cosmonic-labs/agent-sdk/issues/4) proposes a payload), so the harness writes the words the model reads. You can reuse `tool_timed_out` in [`src/describe.rs`](../../components/minimal-agent/src/describe.rs). It tells the model not to repeat the same call and to ask for less in one call: a narrower query, a smaller folder, fewer items, one page at a time.
+A timeout may carry a `hint` written for the model; when it is `none`, the harness writes the words the model reads. You can reuse `tool_timed_out` in [`src/describe.rs`](../../components/minimal-agent/src/describe.rs). It tells the model not to repeat the same call and to ask for less in one call: a narrower query, a smaller folder, fewer items, one page at a time.
 
 ### Recover after a restart
 
