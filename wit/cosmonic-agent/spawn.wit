@@ -43,18 +43,16 @@ package cosmonic:agent@0.5.0;
 /// returns `not-dispatched(awaiting-approval)`, its run finishes
 /// `awaiting-approval`, which the caller sees in the run's outcome and in
 /// the subagent's `live` status. Under a structured output shape that
-/// outcome carries no structured value and is not `output-rejected`, since
-/// the implementer saw the call wait (CONFORMANCE 7.20, 7.21). The caller cannot decide the request, and
-/// need not poll for the decision: a run it sends while a request one of
-/// the subagent's calls left pending is undecided waits as
+/// outcome carries no structured value and is not `output-rejected`
+/// (CONFORMANCE 7.20, 7.21).
+///
+/// The caller cannot decide the request, and need not poll for it: a run
+/// it sends while such a request is undecided waits as
 /// `blocked(tool-approval)`, and starts once every such request is decided,
-/// expires, or is withdrawn. This holds whoever the grantor is, policy and
-/// auditors included. The caller writes that run's message in its own
-/// words: it says the call has not run and to ask for it again if still
-/// wanted, never how it was decided, and never copies its arguments. The
-/// subagent's model asks for the call again there, as `run` says.
-/// Cancelling the waiting run leaves the request pending, unlike cancelling
-/// a run whose own call is held, which withdraws that call's request.
+/// expires, or is withdrawn, whoever the grantor is. The caller writes that
+/// run's message as `run` says. Cancelling the waiting run leaves the
+/// request pending, unlike cancelling a run whose own call is held, which
+/// withdraws that call's request.
 ///
 /// Stopping reaches the subtree. `cancel` and `end` cancel every run below
 /// the subagent, at whatever phase it has reached, cooperatively and then by

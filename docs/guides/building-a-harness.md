@@ -256,11 +256,11 @@ The conventions in [`session.wit`](../../wit/cosmonic-agent/session.wit) reserve
 
 The driver starts a later run once the grantor decides, or with the person's next message. A driver that writes that message itself tells the model each earlier call that waited has not run and to ask for it again if it still wants it, without saying whether it was approved or denied. Told only that the request was decided, some models report the work as done, and others decline to ask again in case it was denied. In that run the model sees its earlier call and asks for it again, under a new call id, with its op recorded like any other. Do not re-send the call yourself at the start of the next run.
 
-The host matches the new call to the pending request by tool, grants, and the argument bytes `tools.call` receives: it runs the call if approved, or answers `denied`. Models often write a call again with small changes. When the new call is the recorded one written again (same tool and target, differing only in detail such as member order, spacing, or a patch's line counts), send the `rawArguments` of the op you recorded with `awaitingApproval` instead of the model's new bytes. Those are the bytes the grantor saw, and the host still compares them exactly.
+The host matches the new call to the pending request by tool, grants, and the argument bytes `tools.call` receives: it runs the call if approved, or answers `denied`. Models often write a call again with small changes. When the new call is the recorded one written again (the same tool acting on the same thing, differing only in detail such as member order, spacing, or a patch's line counts), send the `rawArguments` of the op you recorded with `awaitingApproval` instead of the model's new bytes. Those are the bytes the grantor saw, and the host still compares them exactly.
 
 - Record the arguments you sent as the new op's `rawArguments`, keep what the model wrote in its step, and say in the result you give the model that the call went as first written.
 - Use each recorded call this way once, for the first call that fits it. When several fit, use the oldest.
-- A call that changes what is done (other content, another amount, another message) is a new call, even on the same target. So is a call to another tool or target. Pass the model's arguments as they came, as you do when you cannot tell, and the host raises a new request.
+- A call that changes what is done (other content, another amount, another message) is a new call, even on the same thing. So is a call to another tool or another thing. Pass the model's arguments as they came, as you do when you cannot tell, and the host raises a new request.
 
 ## 5. Handle unknown outcomes and timeouts
 
