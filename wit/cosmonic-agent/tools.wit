@@ -77,11 +77,11 @@ interface tools {
     /// drives the caller's work in runs, the decision expires at the latest
     /// when the first run that starts after it was made ends.
     ///
-    /// When the model asks again for a call the caller recorded as awaiting
-    /// a grantor, and the caller judges it the same call, the caller may send
-    /// the arguments it recorded for the first call, unchanged, in place of
-    /// the model's new ones. Those are the bytes the grantor saw, and the
-    /// host still compares them byte for byte.
+    /// A caller may always send, unchanged, the arguments it recorded for a
+    /// call that waits on a grantor, in place of the model's new ones. Those
+    /// are the bytes the grantor saw, and the host still compares them byte
+    /// for byte. When to do so is the caller's to judge; `run` says when an
+    /// agent driven through `run` does.
     ///
     /// An approval never runs anything by itself. A tool runs only when an
     /// agent calls it, with its op recorded before the call. Approving a
