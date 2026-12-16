@@ -99,8 +99,7 @@ interface tool-types {
         /// A grantor (a person, policy, or an auditor) refused execution.
         denied(string),
         cancelled,
-        /// The time limit passed after dispatch, before execution could
-        /// start.
+        /// The provider's time limit passed before execution could start.
         timed-out(timeout),
         /// Diagnostic detail; never parse it to determine dispatch state.
         other(string),

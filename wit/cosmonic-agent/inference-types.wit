@@ -499,11 +499,10 @@ interface inference-types {
     /// a model call and `upstream` on a tool call.
     @since(version = 0.5.0)
     record timeout {
-        /// How long the enforcer allowed, in milliseconds, counted from when
-        /// it started timing. On a tool call that is when the call was
-        /// dispatched to the tool; on a model call, when the provider sent
-        /// the request to its backend. Waiting before dispatch, such as for a
-        /// grantor or in a queue, does not count.
+        /// How long the enforcer allowed, in milliseconds. On a tool call it
+        /// counts from when the provider accepted the call, and time held for
+        /// a grantor does not count. On a model call it counts from the call,
+        /// as `request-meta.deadline-ms` does.
         timeout-ms: u32,
         /// Guidance on how to retry within the limit. On a tool call it is
         /// written for the model, such as asking for less in one call or
