@@ -49,18 +49,12 @@ interface inference-types {
         /// None means unknown; some(empty) means no optional knobs.
         /// Presence advertises support, not acceptance of every possible value.
         supported-options: option<list<request-option>>,
-        /// The effort levels this model accepts, each listed once, including
-        /// any `other` name the provider is configured to accept for it. The
-        /// provider fills it from its configuration for the model. Ordered
-        /// lowest effort first, across named levels and `other` names alike:
-        /// the named levels keep the order `effort` declares them (`minimal`
-        /// to `maximum`), and the provider places each `other` name where its
-        /// configuration ranks it. Empty means only that the provider knows
-        /// no levels for this model; whether the model takes an effort
-        /// setting at all is what `supported-options` answers, and when
-        /// `supported-options` is known and lacks `effort`, the list is
-        /// empty. A level that is not listed may still be sent: the provider
-        /// maps or reports it as `effort` describes.
+        /// The effort levels the provider is configured to accept for this
+        /// model, lowest first, each once. Named levels keep `effort`'s order,
+        /// and the provider places each `other` name where its configuration
+        /// ranks it. Empty when the provider knows none, or when
+        /// `supported-options` lacks `effort`. An unlisted level may still be
+        /// sent; `effort` says what happens.
         effort-levels: list<effort>,
     }
 
