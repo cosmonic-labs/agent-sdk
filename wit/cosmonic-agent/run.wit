@@ -59,19 +59,33 @@ package cosmonic:agent@0.5.0;
 /// Nothing resumes inside that run, and nothing runs when the grantor
 /// decides. The work resumes in a later run that the driver starts, once it
 /// learns of the decision or with the person's next message. The driver
-/// writes that message in its own words, or passes the person's. It never
-/// copies the call's arguments into it, since they are model output, and
-/// never the grantor's note or identity. In that run the model reads
-/// its earlier call in the conversation and asks for it again under a new
-/// call id, with its op recorded like any call; the agent never re-sends the
-/// call on its own, since two results for one call id break the
-/// conversation. When the agent judges the new call to be the one it
-/// recorded with `awaitingApproval`, it may send that op's recorded
-/// arguments in place of the model's, as `tools.call` allows. The host
-/// applies the decision to the call as `tools.call` says: an approved call
-/// runs, and a denied one returns `denied`. A model that changes the
-/// arguments makes a new request, and one that does not ask again runs
-/// nothing.
+/// writes that message in its own words, or passes the person's. A message
+/// in its own words says that each earlier call that waited has not run and
+/// to ask for it again if still wanted, and never how it was decided: the
+/// host's answer to the new call is the only word on the decision, and a
+/// model told only that a request was decided may report work that never
+/// ran, or decline to ask again. The driver never copies a call's arguments
+/// into the message, since they are model output, and never the grantor's
+/// note or identity. In that run the model reads its earlier call in the
+/// conversation and asks for it again under a new call id, with its op
+/// recorded like any call; the agent never re-sends the call on its own,
+/// since two results for one call id break the conversation.
+///
+/// Models often write a call again with small changes. When the new call is
+/// the recorded one written again (the same tool and target, differing only
+/// in detail the model wrote anew, such as member order, spacing, or a
+/// patch's line counts), the agent sends the arguments of the op recorded
+/// with `awaitingApproval` in place of the model's, as `tools.call` allows.
+/// The op records the arguments sent as `rawArguments`, the step keeps what
+/// the model wrote, and the result the agent gives the model says the call
+/// went as first written. Each recorded call is used this way once, by the
+/// first call that fits it, and when several fit, the oldest is used. A
+/// call that changes what is done (other content, another amount, another
+/// message), any other call, and any call the agent cannot judge go as the
+/// model wrote them. The host applies the decision as `tools.call` says: an
+/// approved call runs, and a denied one returns `denied`. A call sent with
+/// arguments that differ from the recorded ones makes a new request, and a
+/// model that does not ask again runs nothing.
 ///
 /// Precedence. Awaiting approval never overrides a stronger ending. When
 /// another call of the same run is unresolved, the run fails

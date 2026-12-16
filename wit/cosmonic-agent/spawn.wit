@@ -50,10 +50,11 @@ package cosmonic:agent@0.5.0;
 /// `blocked(tool-approval)`, and starts once every such request is decided,
 /// expires, or is withdrawn. This holds whoever the grantor is, policy and
 /// auditors included. The caller writes that run's message in its own
-/// words, never copying the call's arguments, and the subagent's model asks
-/// for the call again there, as `run` says. Cancelling the waiting run
-/// leaves the request pending, unlike cancelling a run whose own call is
-/// held, which withdraws that call's request.
+/// words: it says the call has not run and to ask for it again if still
+/// wanted, never how it was decided, and never copies its arguments. The
+/// subagent's model asks for the call again there, as `run` says.
+/// Cancelling the waiting run leaves the request pending, unlike cancelling
+/// a run whose own call is held, which withdraws that call's request.
 ///
 /// Stopping reaches the subtree. `cancel` and `end` cancel every run below
 /// the subagent, at whatever phase it has reached, cooperatively and then by
