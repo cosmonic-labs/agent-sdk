@@ -217,7 +217,7 @@ Fan-in is a join, which code does well. The root ranks on an enum, forwards each
 
 ## Limits of the relay
 
-- **The root stays in a run for the whole task.** The relay loop is the root's run, so it holds the root session and counts against the root's duration budget. With no root model in the loop, it spends no root tokens.
+- **The root stays in a run for the whole task.** The relay loop is the root's run, so it holds the root session and counts against the root's `max-active-time`. With no root model in the loop, it spends no root tokens.
 - **A subagent speaks only by ending its run.** A subagent that discovers something reaches the others only after it finishes, and a subagent with a question ends its run and is resumed with the answer in its next one.
 - **Routing state lives in the root's memory.** The subagents and their last runs survive a restart, and `get-subagent` and `get-info` find them again, but which versions were seen and who was told what must be rebuilt by the root's code.
 - **Each pattern needs its own routing code.** New kinds of coordination mean new rules in the root.
