@@ -66,8 +66,8 @@ package cosmonic:agent@0.5.0;
 /// expires, at the latest, when the first run that starts after it ends.
 ///
 /// When the new call is the waiting one written again (the same tool acting
-/// on the same thing, differing only in member order, spacing, or a
-/// patch's line counts), the agent sends the waiting op's `rawArguments` in
+/// on the same thing, differing only in detail such as member order,
+/// spacing, or a patch's line counts), the agent sends the waiting op's `rawArguments` in
 /// place of the model's, records them as the new op's `rawArguments`, and
 /// tells the model the call went as first written. Each waiting op is used
 /// this way once, oldest first. A call that changes what is done, or that
