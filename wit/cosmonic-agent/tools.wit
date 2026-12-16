@@ -32,11 +32,12 @@ interface tools {
     /// the tool's schema, returns that error and asks no one.
     ///
     /// A host holds a call no longer than the caller's work has left, where
-    /// it knows that, and no longer than its own cap. Past that it returns
-    /// `not-dispatched(awaiting-approval)`, early enough for the caller to
-    /// record the call and stop; a host that never holds calls returns it at
-    /// once. The request stays pending until it is decided, withdrawn, or
-    /// expires, or the session is cleared or ends. Cancelling the caller's
+    /// it knows that, and no longer than its own cap. Before either limit
+    /// passes it returns `not-dispatched(awaiting-approval)`, early enough
+    /// for the caller to record the call and stop; a host that never holds
+    /// calls returns it at once. The request stays pending until it is
+    /// decided, withdrawn, or expires, or the session is cleared or ends. A
+    /// host bounds how long a request waits undecided. Cancelling the caller's
     /// work returns `cancelled` from its held calls and withdraws their
     /// requests.
     ///
@@ -60,7 +61,8 @@ interface tools {
     /// a tool runs only when an agent calls it.
     ///
     /// Only the provider that asks the grantor returns `awaiting-approval` or
-    /// `denied`. A provider that forwards another's errors returns them as
-    /// `upstream`, so a tool cannot pose as a grantor.
+    /// `denied`. A provider that forwards another provider's
+    /// `awaiting-approval` or `denied` returns it as `upstream`, so a tool
+    /// cannot pose as a grantor.
     call: async func(request: tool-call) -> result<tool-response, call-error>;
 }
