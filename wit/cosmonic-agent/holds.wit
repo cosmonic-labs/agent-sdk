@@ -20,17 +20,8 @@ package cosmonic:agent@0.5.0;
 /// As with `session`, `session-status` and `run`, the implementer binds the
 /// session and the caller never names one.
 ///
-/// Ids. Each hold has an implementer-issued id, 1 to 128 bytes of
-/// `[A-Za-z0-9._:-]`, never reused in the session, including after clear.
-/// It is the id `dispatch-error.awaiting-approval` carries, and
-/// `pending-approval.id` where `tool-loading` or `spawn` reports the same
-/// request, so a caller can join them. The agent knows it too, so the id is
-/// not a secret and grants nothing: deciding takes this import. A component
-/// that serves an approvals endpoint authenticates the grantor itself, and
-/// never treats knowing an id as the right to decide it.
-///
-/// What can be decided. `pending` lists every hold, so a caller can show
-/// them all, but `decide` takes only approvals of tool calls: a hold is
+/// What can be decided. `pending` lists every hold the caller may see, but
+/// `decide` takes only approvals of tool calls: a hold is
 /// decidable here exactly when its `call` is set. Other holds answer
 /// `invalid`, and stay with the implementer's own approval flow:
 ///
@@ -50,25 +41,6 @@ package cosmonic:agent@0.5.0;
 /// reason reaches the agent, so a caller writes it in the grantor's words
 /// and never builds it from the call's arguments.
 ///
-/// What a decision on a tool call does depends on where the call is:
-///
-/// - Still held in a run in progress (`held-in-run`): an approval
-///   dispatches it, and the agent's `tools.call` returns the tool's result;
-///   a denial returns `not-dispatched(denied)`.
-/// - Returned `not-dispatched(awaiting-approval)`: the decision waits for a
-///   later call that matches it, as `tools.call` says. An approval lets one
-///   such call through, and a denial answers it with `denied`. Nothing runs
-///   when the decision is made.
-///
-/// Following holds. `watch` streams each change to the session's holds to
-/// the caller, so a caller learns of a hold when it is raised and of what
-/// became of it, without polling `pending`. Each event carries the `op` of
-/// the tool call it concerns, which places it in the conversation the
-/// agent's own journal entries draw: the open `agent.op.v1` of a call
-/// still held in a run, or the `agent.op-result.v1` with `awaitingApproval`
-/// of a call that returned. Holds are never written to the agent's journal,
-/// which the agent can read and clear.
-///
 /// Unstable behind `agent-holds`, which needs `agent-run` and
 /// `agent-session-status`. The shape may change before it is marked
 /// `@since`.
@@ -84,7 +56,13 @@ interface holds {
     /// since when, and which it carries.
     @unstable(feature = agent-holds)
     record pending-hold {
-        /// The implementer's id for it.
+        /// The implementer's id for it: 1 to 128 bytes of `[A-Za-z0-9._:-]`,
+        /// never reused in the session, including after clear. It is the id
+        /// `dispatch-error.awaiting-approval` carries, and
+        /// `pending-approval.id` where `tool-loading` or `spawn` reports the
+        /// same request. The agent knows it too, so it grants nothing:
+        /// deciding takes this import, and a component that serves an
+        /// approvals endpoint authenticates the grantor itself.
         id: string,
         /// What kind of thing is held, and since when.
         hold: hold,
@@ -199,7 +177,7 @@ interface holds {
         other(option<string>),
     }
 
-    /// Every hold waiting on a grantor in the session, oldest first,
+    /// Every hold this caller may see in the session, oldest first,
     /// including those decided only by policy or an auditor, which
     /// `session-status` does not report.
     @unstable(feature = agent-holds)
@@ -220,16 +198,22 @@ interface holds {
     /// `unavailable` when the implementer could not keep the watch going.
     /// After `unavailable` the caller may watch again; the new stream opens
     /// with the holds pending then, up to `caught-up`. A hold the caller
-    /// knew of that is not among them was settled in between, and a hold raised and settled in
-    /// between is not shown.
+    /// knew of that is not among them was settled in between, and a hold
+    /// raised and settled in between is not shown.
+    ///
+    /// Each event's `op` places it in the agent's conversation. Holds are
+    /// never written to the agent's journal, which the agent can read and
+    /// clear.
     ///
     /// An implementer bounds how many watches a caller holds open at once.
     /// Past that bound, `watch` returns `unavailable` without starting one.
     @unstable(feature = agent-holds)
     watch: async func() -> result<tuple<stream<hold-watch-item>, future<result<_, hold-error>>>, hold-error>;
 
-    /// Decide the hold with this id. Takes effect at once, as the interface
-    /// describes. The first decision wins; a later one returns `not-pending`.
+    /// Decide the hold with this id. A call still held in its run is
+    /// answered at once; otherwise the decision waits for a matching later
+    /// call (see `tools.call`). The first decision wins, and a later one
+    /// returns `not-pending`. A hold with no `call` returns `invalid`.
     @unstable(feature = agent-holds)
     decide: async func(id: string, decision: decision) -> result<_, hold-error>;
 }
