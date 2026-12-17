@@ -1,6 +1,5 @@
 ;; Requires a session function rather than an empty instance.
 ;; instantiate_pre typechecks clear even though the fixture never calls it.
-;; Rebuild: wasm-tools parse component.wat -o component.wasm
 (component
   (type $session (instance
     (type $scope (enum "entry" "session" "host"))
