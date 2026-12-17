@@ -70,21 +70,7 @@ pub struct Scripted {
     pub ids: Vec<String>,
 }
 
-#[derive(Clone, Debug)]
-pub struct Entry {
-    pub seq: u64,
-    pub kind: String,
-    pub data: Vec<u8>,
-}
-
-#[derive(Default)]
-pub struct Session {
-    pub entries: Vec<Entry>,
-    pub state: Option<(Vec<u8>, String, Option<u64>)>,
-    pub seq: u64,
-    pub versions: u64,
-    pub commits: HashMap<String, session::CommitResult>,
-}
+pub use crate::session_store::Session;
 
 /// Everything a test's stores share.
 pub struct Host {
@@ -251,7 +237,40 @@ pub fn linker(engine: &Engine) -> wasmtime::Result<Linker<State>> {
     models::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s)?;
     chat::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s)?;
     session::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s)?;
+    crate::session_store::session::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s)?;
     tools::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s)?;
     run_types::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s)?;
     Ok(linker)
+}
+
+#[cfg(test)]
+mod session_grants {
+    use super::*;
+
+    #[test]
+    fn only_the_agent_linker_resolves_session_imports() -> anyhow::Result<()> {
+        let mut config = wasmtime::Config::new();
+        config.wasm_component_model_async(true);
+        let engine = Engine::new(&config)?;
+        for (version, binary) in [
+            (
+                "0.4.2",
+                include_bytes!("../../fixtures/session-import/component-0.4.2.wasm").as_slice(),
+            ),
+            (
+                "0.5.0",
+                include_bytes!("../../fixtures/session-import/component.wasm").as_slice(),
+            ),
+        ] {
+            let name = format!("cosmonic:agent/session@{version}");
+            let component = Component::new(&engine, binary)?;
+            let _ = linker(&engine)?.instantiate_pre(&component)?;
+            let error = tool_linker(&engine)?
+                .instantiate_pre(&component)
+                .err()
+                .expect("tool got session");
+            assert!(format!("{error:#}").contains(&name), "{error:#}");
+        }
+        Ok(())
+    }
 }
