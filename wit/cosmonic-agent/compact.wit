@@ -48,7 +48,7 @@ package cosmonic:agent@0.5.0;
 /// nothing and calling no model, for an id that already has an
 /// `agent.compact.v1` in the journal or whose acceptance commit the host
 /// reports as a retained duplicate. A driver that gets `duplicate` recovers
-/// the result through the host's history service, scoped to the session it
+/// the result through host-mediated history access, scoped to the session it
 /// may drive. The host reads `agent.compact-result.v1` with that `compact`,
 /// or reports that the compaction is still in progress or was cut off.
 /// If history was cleared or expired, it reports the result as unavailable.
