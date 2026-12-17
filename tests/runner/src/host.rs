@@ -255,11 +255,11 @@ mod session_grants {
         for (version, binary) in [
             (
                 "0.4.2",
-                include_bytes!("../../fixtures/session-import/component-0.4.2.wasm").as_slice(),
+                include_bytes!("../../fixtures/session-import/component-0.4.2.wat").as_slice(),
             ),
             (
                 "0.5.0",
-                include_bytes!("../../fixtures/session-import/component.wasm").as_slice(),
+                include_bytes!("../../fixtures/session-import/component.wat").as_slice(),
             ),
         ] {
             let name = format!("cosmonic:agent/session@{version}");
