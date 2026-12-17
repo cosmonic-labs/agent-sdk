@@ -30,6 +30,8 @@ export function readVersion(dir, pkg) {
   return version;
 }
 
+const SOURCE = "https://github.com/cosmonic-labs/agent-sdk";
+
 async function main([dir, pkg, ...featureSets]) {
   if (!dir || !pkg) throw new Error("usage: build.mjs <wit-dir> <package> [feature-set ...]");
   const info = packageInfo(pkg);
@@ -72,6 +74,9 @@ async function build(dir, pkg, info, version, stage, featureSets) {
   mkdirSync("dist", { recursive: true });
   const out = resolve("dist", `${info.name}.wasm`);
   await run("wash", ["wit", "build", "--output-file", out], { cwd: stage });
+  // wash oci push copies this into org.opencontainers.image.source, which
+  // GHCR reads to link the package to this repository.
+  await run("wasm-tools", ["metadata", "add", "--source", SOURCE, out, "-o", out]);
 
   await run("wasm-tools", ["validate", "--features", "all", out]);
   const built = await declaredVersion(pkg, out);
