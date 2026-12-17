@@ -3,8 +3,25 @@ package cosmonic:agent@0.5.0;
 /// An append-only journal and opaque agent state, scoped by the host to the
 /// caller. The host chooses the session a caller works in (one per workload,
 /// or one per conversation) and binds it; the caller never names one. The
-/// host decides which components may access it, stamps authors and
+/// host must grant this interface only to the session's agent component,
+/// never to a tool or a driver component. The host stamps authors and
 /// timestamps, and deletes the session when its scope ends.
+///
+/// Authorship comes only from the host's authenticated caller binding or
+/// its own action. The host stamps host only for writes it decided to make
+/// under its own authorization. It never copies a component-supplied kind
+/// or payload unchanged into a host-authored entry. If it carries component
+/// content, the entry kind's format must mark that content as such.
+/// Every component commit has author component(identity), including entries
+/// that quote a person, a schedule, or a driver. A component cannot claim
+/// host authorship through a kind, data, or state.
+/// Host writes use a host-internal path, never a component's session grant.
+///
+/// Agents must act on control entries only when the entry's author is host
+/// and they understand the entry kind. A control entry asks the agent to
+/// change its behavior. An entry's kind or payload alone grants no authority.
+/// Component-authored entries and unknown authors never serve as controls.
+/// Host authorship identifies the source, not the safety of the content.
 ///
 /// Commits apply entries and state atomically. State writes require both state
 /// and journal-end conditions; entry-only writes may omit them. A failed
@@ -85,12 +102,14 @@ package cosmonic:agent@0.5.0;
 /// Tool progress (`tool-progress`, unstable) has no entry kind: nobody
 /// journals it, and it is never part of agent.op-result.v1.
 /// All agent.* kinds are reserved. Writers may define other kinds; readers
-/// skip those they do not understand.
-///
-/// host.* kinds are reserved for the host, so a reader can trust where they
-/// came from. The host refuses, with invalid-argument, a commit from any
-/// other writer that holds one. The author it stamps on a host.* entry is
-/// always its own fixed identity, never a component it wrote one for.
+/// skip those they do not understand. Kinds with the exact, case-sensitive
+/// prefix host. are reserved for host-authored entries. A component commit
+/// containing one returns invalid-argument and writes nothing, including
+/// no state. The host stamps these entries with author host(origin).
+/// This package owns names under host.*. A host's own kinds must use
+/// host.<host-name>.*, with a segment that identifies that host. This package
+/// defines no host control kinds. Readers still check the typed author and
+/// understand the kind's format before acting on it.
 ///
 /// Limits reject writes without truncation. A full session requires clear.
 /// A commit-id is at most 128 bytes (see commit-options).
@@ -132,12 +151,45 @@ interface session {
         other(option<string>),
     }
 
+    /// Why the host wrote an entry or state. These are source categories,
+    /// not the identity of a person, a schedule, or a component.
+    @since(version = 0.5.0)
+    variant host-origin {
+        /// An action the host authenticated as a person's action.
+        person,
+        /// A scheduled action started by the host.
+        schedule,
+        /// The host's own orchestration.
+        system,
+        /// An origin this version does not name, by its nonempty kebab-case
+        /// name. Readers treat it as a host action of unknown origin.
+        other(string),
+    }
+
+    /// Who wrote an entry or last replaced state, stamped only by the host.
+    /// No write argument carries this type.
+    @since(version = 0.5.0)
+    variant author {
+        /// A host action. A component can never claim this case.
+        host(host-origin),
+        /// The stable writing-component identity from the host's binding.
+        /// Opaque: never interpret its spelling as host authorship.
+        component(string),
+        /// The host holds no trusted record of the writer. Never a control.
+        unknown,
+        /// An author category this version does not name, by its nonempty
+        /// kebab-case name. Readers treat it as unknown and never act on
+        /// its entries as controls.
+        other(string),
+    }
+
     /// One journal entry.
+    @since(version = 0.5.0)
     record entry {
         /// Increasing, never reused. Resume reading at seq + 1.
         seq: u64,
-        /// Stable writing-component identity stamped by the host, not the writer.
-        author: string,
+        /// The writer, stamped by the host when it accepted the commit.
+        author: author,
         /// When the host accepted it, in milliseconds since the Unix epoch.
         at-ms: u64,
         /// Reserved or writer-defined entry kind. Data uses this kind's format.
@@ -160,8 +212,12 @@ interface session {
     }
 
     /// Opaque working state in the agent's format.
+    @since(version = 0.5.0)
     record state {
         value: list<u8>,
+        /// The last successful state writer, stamped atomically with value,
+        /// version, and through. Entry-only commits leave this unchanged.
+        author: author,
         version: version,
         /// Journal end covered by this state, including entries in the same commit.
         through: journal-end,
@@ -188,9 +244,12 @@ interface session {
         /// Required journal end. Each commit is atomic and totally ordered; this
         /// condition prevents another writer from interleaving between commits.
         require-end: option<journal-end>,
-        /// Session-unique commit id, never a restartable counter. A retained duplicate
-        /// returns its original result without writing. The host retains at least the
-        /// most recent 1024 ids; clear forgets them.
+        /// Unique within this session and writer, never a restartable counter.
+        /// Each authenticated component identity has its own id namespace.
+        /// Host writes share a separate namespace across all host origins.
+        /// A component id can never pre-empt a host commit. A retained duplicate
+        /// returns its original result without writing. The host retains at
+        /// least the most recent 1024 ids per writer; clear forgets them.
         ///
         /// 1 to 128 bytes of UTF-8. A host refuses an empty or longer id with
         /// `invalid-argument` and writes nothing. A writer that builds an id
@@ -218,7 +277,10 @@ interface session {
     current: async func() -> result<snapshot, error>;
 
     /// Atomically append entries and optionally replace state. An empty commit
-    /// checks conditions without writing.
+    /// checks conditions without writing. The host stamps the same author
+    /// on every new entry and on state, when present, including a state-only
+    /// write. A stale, rejected, empty, or retained duplicate commit changes
+    /// no author. A component cannot supply or override the stamp.
     commit: async func(
         entries: list<new-entry>,
         state: option<list<u8>>,

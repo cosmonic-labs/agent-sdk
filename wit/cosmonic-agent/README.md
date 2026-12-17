@@ -111,6 +111,33 @@ stays an import the host binds. Approvals stay at the host's own gates, so an
 agent can't fake one. When nobody is there to answer, a run ends
 `input-required` and the answer starts the next run.
 
+## Session authorship
+
+The host grants `session` only to the session's agent component. Tools and
+driver components never receive it. The host stamps every journal entry and
+saved state with a typed `author`:
+
+- `host(origin)` identifies a host action. Its origin is `person`, `schedule`,
+  `system`, or `other(name)`.
+- `component(identity)` identifies the writing component from its host binding.
+- `unknown` means the host has no trusted record of the writer.
+- `other(name)` is an unknown author category and carries no control authority.
+
+These describe the writer. An agent that records a person's message still
+writes as `component(identity)`. A component cannot choose its stamp or gain
+host authorship by writing a role, a kind, or an identity string. `host.*`
+kinds are reserved for the host, which refuses a component commit containing
+one without writing entries or state.
+
+An agent acts on a control entry only when it understands the kind and its
+author is `host`. A host stamp does not make arbitrary payload text an
+instruction or an approval. `state.author` identifies the last successful
+state writer, even after later entries are appended. It changes atomically
+with the state, including on a state-only write.
+
+See the [specification](docs/features/session-authorship/SPEC.md) and
+[conformance requirements](docs/features/session-authorship/CONFORMANCE.md).
+
 ## Tools
 
 ### What an agent sees
