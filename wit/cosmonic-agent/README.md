@@ -336,10 +336,7 @@ it carries depends on what the variant is:
   logs and never parses.
 
 This follows WASI 0.3, whose error codes carry `option<string>` and whose
-`wasi:http` method and scheme carry `string`. The types released in 0.4 predate
-the split and use `other(string)` everywhere. 0.5.0 left them as they were;
-their error variants move to `other(option<string>)` at a later breaking
-release, and their other variants keep `other(string)`. `finish` is the one released variant whose
-`other` carries text the agent wrote; wherever that text could reach someone
+`wasi:http` method and scheme carry `string`. `finish` is the one variant
+whose `other` carries text the agent wrote; wherever that text could reach someone
 it should not, such as a subagent's status shown to its parent, the implementer
 replaces it with an empty string.
