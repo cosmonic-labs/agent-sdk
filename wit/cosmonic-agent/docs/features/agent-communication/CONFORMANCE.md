@@ -46,6 +46,9 @@ The guarantees of spawn 2.1 to 2.4 and 3.1 to 3.2 hold here:
 each workload is bound to one session for its whole life,
 and the implementer attributes each call by the caller's workload incarnation and component, never by anything the guest passes.
 Only the session's agent component holds agent powers.
+Only that component receives the `session` interface. Recording a mailbox
+message in its journal or state keeps `component(identity)` authorship;
+the message's sender never becomes a host author.
 A tool component, and any caller the implementer cannot attribute to one session, is answered `disabled`.
 
 ### 2.2 A waiting read is a hold
