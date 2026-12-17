@@ -127,7 +127,7 @@ interface run-types {
         content: step-content,
         /// The `seq` of the `agent.step.v1` journal entry recording this
         /// message, when the agent committed it before sending this step. A
-        /// driver that also reads the journal uses it to match the two.
+        /// driver with host-mediated history access uses it to match the two.
         seq: option<u64>,
     }
 
@@ -378,8 +378,13 @@ interface run-types {
     variant start-error {
         /// A run is already in progress in this session. One run at a time.
         busy,
-        /// A run with this `run-id` already started in this session. Its
-        /// outcome is in the journal, not here.
+        /// A run or compaction with this `run-id` already started in this
+        /// session, in the called interface's id namespace.
+        /// An authorized driver recovers its recorded result through the
+        /// host's history service, without a `session` grant. The host
+        /// reports the result, still in progress, cut off, or unavailable
+        /// if history was cleared or expired. Never treat this as success
+        /// or retry under a fresh id to recover a lost result.
         duplicate,
         /// The message or options cannot be taken, for example an attachment
         /// the agent does not accept, an empty message, or a schema it cannot

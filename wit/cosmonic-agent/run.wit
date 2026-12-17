@@ -90,7 +90,10 @@ package cosmonic:agent@0.5.0;
 /// or cancelled, with `finish` or the error case) in the commit that ends it.
 /// Each `agent.step.v1` the run writes carries `run` too. The events a run
 /// streams are a live view of what it commits; the journal is the record,
-/// and a reopened conversation is drawn from it.
+/// and a reopened conversation is drawn from it. Hosts must provide
+/// authorized drivers host-mediated history access for duplicate recovery,
+/// scoped to the session they may drive. This grants no `session` import.
+/// See `start-error.duplicate` for the recovery outcomes.
 @unstable(feature = agent-run)
 interface run {
     @unstable(feature = agent-run)
