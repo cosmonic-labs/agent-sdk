@@ -28,6 +28,14 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 fn main() -> std::io::Result<()> {
+    // Exercise the local session contract directly from its source.
+    // The runnable-agent fixtures keep their published package pins.
+    let session = Path::new("../../wit/cosmonic-agent/session.wit");
+    println!("cargo:rerun-if-changed={}", session.display());
+    let session_deps = Path::new("wit-session/deps/agent");
+    fs::create_dir_all(session_deps)?;
+    fs::copy(session, session_deps.join("session.wit"))?;
+
     let source = Path::new("wit");
     println!("cargo:rerun-if-changed=wit");
     if !source.join("deps").is_dir() {

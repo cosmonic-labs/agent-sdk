@@ -12,6 +12,7 @@ on:
       - "harnesses/shared/scripts/build-helpers.mjs"
       - "tests/**"
       - "wit/wkg-registries.toml"
+      - "wit/cosmonic-agent/session.wit"
       - ".github/workflows/agent-tests.yml"
   pull_request:
     paths:
@@ -23,6 +24,7 @@ on:
       - "harnesses/shared/scripts/build-helpers.mjs"
       - "tests/**"
       - "wit/wkg-registries.toml"
+      - "wit/cosmonic-agent/session.wit"
       - ".github/workflows/agent-tests.yml"
   workflow_dispatch:
 
