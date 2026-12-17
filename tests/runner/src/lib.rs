@@ -5,6 +5,7 @@ mod model;
 pub mod record;
 mod runner;
 mod session;
+pub mod session_store;
 pub mod spec;
 mod tools;
 

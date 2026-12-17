@@ -1,114 +1,160 @@
 //! An in-memory `cosmonic:agent/session` with the conditional commit rules.
 use wasmtime::component::{Accessor, HasSelf};
 
-use crate::host::{Entry, Session, State, session};
+use crate::host::{State, session};
+use crate::session_store::session as current;
 
-fn end(s: &Session) -> session::JournalEnd {
-    match s.entries.last() {
-        Some(e) => session::JournalEnd::At(e.seq),
-        None => session::JournalEnd::Empty,
+// The runnable-agent fixtures still pin 0.4.2. Adapt their calls to the same
+// typed store that the local 0.5.0 contract tests exercise.
+fn old_end(end: current::JournalEnd) -> session::JournalEnd {
+    match end {
+        current::JournalEnd::Empty => session::JournalEnd::Empty,
+        current::JournalEnd::At(seq) => session::JournalEnd::At(seq),
     }
 }
 
-fn same(a: &session::JournalEnd, b: &session::JournalEnd) -> bool {
-    match (a, b) {
-        (session::JournalEnd::Empty, session::JournalEnd::Empty) => true,
-        (session::JournalEnd::At(x), session::JournalEnd::At(y)) => x == y,
-        _ => false,
-    }
-}
-
-fn snapshot(s: &Session) -> session::Snapshot {
+fn snapshot(s: current::Snapshot) -> session::Snapshot {
     session::Snapshot {
-        state: s
-            .state
-            .as_ref()
-            .map(|(value, version, through)| session::State {
-                value: value.clone(),
-                version: version.clone(),
-                through: match through {
-                    Some(seq) => session::JournalEnd::At(*seq),
-                    None => session::JournalEnd::Empty,
-                },
-            }),
-        end: end(s),
+        state: s.state.map(|s| session::State {
+            value: s.value,
+            version: s.version,
+            through: old_end(s.through),
+        }),
+        end: old_end(s.end),
     }
 }
 
-fn commit(
-    s: &mut Session,
-    entries: Vec<session::NewEntry>,
-    state: Option<Vec<u8>>,
-    options: session::CommitOptions,
-) -> Result<session::CommitResult, session::Error> {
-    if let Some(id) = &options.commit_id
-        && let Some(result) = s.commits.get(id)
-    {
-        return Ok(result.clone());
+fn options(o: session::CommitOptions) -> current::CommitOptions {
+    current::CommitOptions {
+        require_state: o.require_state.map(|s| match s {
+            session::StateCondition::Absent => current::StateCondition::Absent,
+            session::StateCondition::Version(v) => current::StateCondition::Version(v),
+        }),
+        require_end: o.require_end.map(|e| match e {
+            session::JournalEnd::Empty => current::JournalEnd::Empty,
+            session::JournalEnd::At(seq) => current::JournalEnd::At(seq),
+        }),
+        commit_id: o.commit_id,
     }
-    if state.is_some() && (options.require_state.is_none() || options.require_end.is_none()) {
-        return Err(session::Error::InvalidArgument(
-            "a state write requires both conditions".into(),
-        ));
-    }
-    if let Some(want) = &options.require_end
-        && !same(want, &end(s))
-    {
-        return Ok(session::CommitResult::Stale(snapshot(s)));
-    }
-    if let Some(condition) = &options.require_state {
-        let current = s.state.as_ref().map(|(_, v, _)| v.as_str());
-        let ok = match condition {
-            session::StateCondition::Absent => current.is_none(),
-            session::StateCondition::Version(v) => current == Some(v.as_str()),
-        };
-        if !ok {
-            return Ok(session::CommitResult::Stale(snapshot(s)));
+}
+
+fn result(r: current::CommitResult) -> session::CommitResult {
+    match r {
+        current::CommitResult::Committed(c) => {
+            session::CommitResult::Committed(session::Committed {
+                end: old_end(c.end),
+                version: c.version,
+            })
         }
+        current::CommitResult::Stale(s) => session::CommitResult::Stale(snapshot(s)),
     }
-    for entry in entries {
-        s.seq += 1;
-        let seq = s.seq;
-        s.entries.push(Entry {
-            seq,
-            kind: entry.kind,
-            data: entry.data,
-        });
+}
+
+fn error(e: current::Error) -> session::Error {
+    match e {
+        current::Error::InvalidArgument(s) => session::Error::InvalidArgument(s),
+        current::Error::Unavailable(s) => session::Error::Unavailable(s),
+        current::Error::Other(s) => session::Error::Other(s.unwrap_or_default()),
+        current::Error::TooLarge(t) => session::Error::TooLarge(session::TooLarge {
+            scope: match t.scope {
+                current::LimitScope::Entry => session::LimitScope::Entry,
+                current::LimitScope::Session => session::LimitScope::Session,
+                current::LimitScope::Host => session::LimitScope::Host,
+            },
+            limit: t.limit,
+            entry: t.entry,
+        }),
     }
-    let mut version = None;
-    if let Some(value) = state {
-        s.versions += 1;
-        let v = format!("v{}", s.versions);
-        let through = s.entries.last().map(|e| e.seq);
-        s.state = Some((value, v.clone(), through));
-        version = Some(v);
-    }
-    let result = session::CommitResult::Committed(session::Committed {
-        end: end(s),
-        version,
-    });
-    if let Some(id) = options.commit_id {
-        s.commits.insert(id, result.clone());
-    }
-    Ok(result)
 }
 
 impl session::Host for State {}
+
+impl current::Host for State {}
+
+impl<T: Send> current::HostWithStore<T> for HasSelf<State> {
+    async fn current(
+        store: &Accessor<T, Self>,
+    ) -> wasmtime::Result<Result<current::Snapshot, current::Error>> {
+        Ok(Ok(store.with(|mut s| s.get().host.session().current())))
+    }
+
+    async fn commit(
+        store: &Accessor<T, Self>,
+        entries: Vec<current::NewEntry>,
+        state: Option<Vec<u8>>,
+        options: current::CommitOptions,
+    ) -> wasmtime::Result<Result<current::CommitResult, current::Error>> {
+        Ok(store.with(|mut s| {
+            let state_binding = s.get();
+            state_binding
+                .host
+                .session()
+                .agent(&state_binding.gate.by)
+                .commit(entries, state, options)
+        }))
+    }
+
+    async fn read(
+        store: &Accessor<T, Self>,
+        start: u64,
+        max: u32,
+    ) -> wasmtime::Result<Result<Vec<current::Entry>, current::Error>> {
+        Ok(Ok(
+            store.with(|mut s| s.get().host.session().read(start, max))
+        ))
+    }
+
+    async fn follow(
+        _store: &Accessor<T, Self>,
+        _start: u64,
+    ) -> wasmtime::Result<Result<wasmtime::component::StreamReader<current::Entry>, current::Error>>
+    {
+        Ok(Err(current::Error::Unavailable(
+            "this host does not follow".into(),
+        )))
+    }
+
+    async fn clear(store: &Accessor<T, Self>) -> wasmtime::Result<Result<(), current::Error>> {
+        store.with(|mut s| s.get().host.session().clear());
+        Ok(Ok(()))
+    }
+}
 
 impl<T: Send> session::HostWithStore<T> for HasSelf<State> {
     async fn current(
         store: &Accessor<T, Self>,
     ) -> wasmtime::Result<Result<session::Snapshot, session::Error>> {
-        Ok(Ok(store.with(|mut s| snapshot(&s.get().host.session()))))
+        Ok(Ok(
+            store.with(|mut s| snapshot(s.get().host.session().current()))
+        ))
     }
 
     async fn commit(
         store: &Accessor<T, Self>,
         entries: Vec<session::NewEntry>,
         state: Option<Vec<u8>>,
-        options: session::CommitOptions,
+        opts: session::CommitOptions,
     ) -> wasmtime::Result<Result<session::CommitResult, session::Error>> {
-        Ok(store.with(|mut s| commit(&mut s.get().host.session(), entries, state, options)))
+        Ok(store.with(|mut s| {
+            let state_binding = s.get();
+            state_binding
+                .host
+                .session()
+                .agent(&state_binding.gate.by)
+                .commit(
+                    entries
+                        .into_iter()
+                        .map(|e| current::NewEntry {
+                            kind: e.kind,
+                            data: e.data,
+                        })
+                        .collect(),
+                    state,
+                    options(opts),
+                )
+                .map(result)
+                .map_err(error)
+        }))
     }
 
     async fn read(
@@ -116,23 +162,28 @@ impl<T: Send> session::HostWithStore<T> for HasSelf<State> {
         start: u64,
         max: u32,
     ) -> wasmtime::Result<Result<Vec<session::Entry>, session::Error>> {
-        Ok(Ok(store.with(|mut s| {
+        Ok(store.with(|mut s| {
             s.get()
                 .host
                 .session()
-                .entries
-                .iter()
-                .filter(|e| e.seq >= start)
-                .take(max as usize)
-                .map(|e| session::Entry {
-                    seq: e.seq,
-                    author: "agent".into(),
-                    at_ms: 0,
-                    kind: e.kind.clone(),
-                    data: e.data.clone(),
+                .read(start, max)
+                .into_iter()
+                .map(|e| {
+                    let current::Author::Component(author) = e.author else {
+                        return Err(session::Error::Unavailable(
+                            "this 0.4 fixture cannot represent host or unknown authors".into(),
+                        ));
+                    };
+                    Ok(session::Entry {
+                        seq: e.seq,
+                        author,
+                        at_ms: e.at_ms,
+                        kind: e.kind,
+                        data: e.data,
+                    })
                 })
                 .collect()
-        })))
+        }))
     }
 
     async fn follow(
@@ -148,11 +199,23 @@ impl<T: Send> session::HostWithStore<T> for HasSelf<State> {
     async fn clear(store: &Accessor<T, Self>) -> wasmtime::Result<Result<(), session::Error>> {
         store.with(|mut s| {
             let host = std::sync::Arc::clone(&s.get().host);
-            let mut session = host.session();
-            session.entries.clear();
-            session.state = None;
-            session.commits.clear();
+            host.session().clear();
         });
         Ok(Ok(()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn optional_diagnostics_adapt_to_the_older_error_shape() {
+        assert!(
+            matches!(error(current::Error::Other(None)), session::Error::Other(s) if s.is_empty())
+        );
+        assert!(
+            matches!(error(current::Error::Other(Some("detail".into()))), session::Error::Other(s) if s == "detail")
+        );
     }
 }
