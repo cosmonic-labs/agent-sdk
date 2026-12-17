@@ -55,6 +55,11 @@ The host binds a workload that is offered these imports to exactly one session, 
 None of the imports takes a session handle,
 so this binding is what lets an implementer attribute a call to a session.
 
+The host grants `session` only to that session's agent component, never to
+tools, tool providers, or driver components. A subagent gets its own session.
+Journal and state authorship follow the
+[session authorship requirements](../session-authorship/CONFORMANCE.md).
+
 ### 2.2 Session id in the bind configuration
 
 When it creates such a workload, the host makes the bound session's id available to the implementer
