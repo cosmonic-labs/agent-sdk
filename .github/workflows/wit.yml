@@ -36,6 +36,9 @@ permissions: {}
 env:
   WASH_VERSION: v2.9.0
   WASM_TOOLS_VERSION: 1.258.0
+  # The tool-documentation fixtures are built with these, not committed.
+  WAC_VERSION: v0.12.0
+  WAC_SHA256: 7cd490edbd452221ef89e6750fc43eacc9b71b1242095eb577cb9a3bf0d3beda
 
 jobs:
   test:
@@ -50,6 +53,22 @@ jobs:
           sparse-checkout: |
             .github/scripts/wit
             wit
+
+      - uses: bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
+        with:
+          version: ${{ env.WASM_TOOLS_VERSION }}
+
+      - name: Install wac
+        run: |
+          bin="$RUNNER_TEMP/wac-bin"
+          mkdir -p "$bin"
+          curl --fail --silent --show-error --location --retry 3 --output "$bin/wac" \
+            "https://github.com/bytecodealliance/wac/releases/download/$WAC_VERSION/wac-cli-x86_64-unknown-linux-musl"
+          echo "$WAC_SHA256  $bin/wac" | sha256sum --check
+          chmod +x "$bin/wac"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - run: .github/scripts/wit/fixtures/tool-documentation/make.sh
 
       - run: node --test .github/scripts/wit/*.test.mjs
 
@@ -104,6 +123,16 @@ jobs:
         with:
           version: ${{ env.WASM_TOOLS_VERSION }}
 
+      - name: Install wac
+        run: |
+          bin="$RUNNER_TEMP/wac-bin"
+          mkdir -p "$bin"
+          curl --fail --silent --show-error --location --retry 3 --output "$bin/wac" \
+            "https://github.com/bytecodealliance/wac/releases/download/$WAC_VERSION/wac-cli-x86_64-unknown-linux-musl"
+          echo "$WAC_SHA256  $bin/wac" | sha256sum --check
+          chmod +x "$bin/wac"
+          echo "$bin" >> "$GITHUB_PATH"
+
       - uses: wasmCloud/setup-wash-action@47756fa211cc82f392c57e39504f43ef46fc0b3e # v2.1.0
         with:
           wash-version: ${{ env.WASH_VERSION }}
@@ -118,7 +147,8 @@ jobs:
       - name: Check the tool-documentation provider
         if: matrix.package == 'agent'
         run: |
-          fixtures=.github/scripts/wit/fixtures/tool-documentation
+          .github/scripts/wit/fixtures/tool-documentation/make.sh
+          fixtures=.github/scripts/wit/fixtures/tool-documentation/out
           provider="$RUNNER_TEMP/provider.wasm"
           node .github/scripts/wit/tool-documentation.mjs generate "$fixtures/package.wasm" -o "$provider"
           wasm-tools validate --features all "$provider"

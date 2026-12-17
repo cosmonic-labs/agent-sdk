@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { readVersion } from "./build.mjs";
 import {
@@ -8,7 +8,11 @@ import {
   readProvider, section, str, u32, vec,
 } from "./tool-documentation.mjs";
 
-const fixture = (name) => readFileSync(new URL(`fixtures/tool-documentation/${name}`, import.meta.url));
+const fixture = (name) => {
+  const url = new URL(`fixtures/tool-documentation/out/${name}`, import.meta.url);
+  if (!existsSync(url)) throw new Error(`missing ${name}: run fixtures/tool-documentation/make.sh first`);
+  return readFileSync(url);
+};
 const PACKAGE = fixture("package.wasm");
 const COMPOSED = fixture("composed.wasm");
 const COMPONENT = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x0d, 0x00, 0x01, 0x00]);
