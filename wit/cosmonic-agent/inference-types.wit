@@ -285,8 +285,13 @@ interface inference-types {
         xhigh,
         maximum,
         /// A level under the name the model or provider gives it, such as
-        /// `pro`, for one this list does not have yet. A provider that does
-        /// not know the name reports the option ignored.
+        /// `pro`, for one this list does not have yet. The name is 1 to 64
+        /// bytes; an empty or longer name, or one that matches a level listed
+        /// above, is `invalid-options` whatever `on-unrepresentable` says.
+        /// A host forwards the name only to a model source configured to
+        /// accept it. Otherwise it does not send the name: under `adapt` it
+        /// ignores the option and reports `option-ignored(effort)`, and under
+        /// `refuse` it fails the request as `unrepresentable`.
         other(string),
     }
 
