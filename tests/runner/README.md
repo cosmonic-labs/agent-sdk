@@ -31,7 +31,7 @@ gets either session interface; its tool linker gets neither.
 The session grant fixtures have separate 0.4.2 and 0.5.0 WAT sources in
 [`tests/fixtures/session-import`](../fixtures/session-import). The 0.5.0
 fixture uses `other(option<string>)`; the 0.4.2 fixture uses `other(string)`.
-Rebuild each with the command at the top of its source file.
+The test compiles them from WAT, so no binaries are committed.
 
 ## Write a case
 
