@@ -186,6 +186,14 @@ Read the tool list on every run, and use names exactly as the host gave them.
 
 The host decides where the journal is stored, how it is encrypted and when it is deleted. It also decides whether to bind one session per workload or one per conversation.
 
+Authorship is part of the portable contract. The host grants `session` only
+to the agent component and stamps entries and saved
+state with `host(origin)`, `component(identity)`, or an unknown author
+category. Component identities are opaque. A reader never interprets their
+spelling as host authorship. Agents act on control entries only when
+authored by the host and when the kind is understood. See the
+[session authorship requirements](../../wit/cosmonic-agent/docs/features/session-authorship/CONFORMANCE.md).
+
 Limits such as entry size and session size belong to the host too. A harness learns about them through `session.error.too-large` or a refused commit. The length of a `commit-id` is fixed for every host: 1 to 128 bytes of UTF-8, and a host refuses an empty or longer one with `invalid-argument`, writing nothing. So a run id is 1 to 124 bytes, to leave room for the `run:` prefix, and a compaction id 1 to 120, for `compact:`. An agent returns `invalid-input` for an empty or longer id. Check these lengths before you commit, rather than learn them from a refusal.
 
 ### Labels, headers and metadata

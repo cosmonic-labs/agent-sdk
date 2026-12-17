@@ -110,6 +110,14 @@ To end the run, write `agent.run-result.v1` (`run`, `outcome`, and `finish` or t
 
 Hold nothing in memory between runs. The next run may land on a fresh instance, and your conversation lives in the session's state and journal.
 
+Entries and saved state carry a typed, host-stamped author. The host grants
+`session` only to the agent component.
+If your harness reads journal control entries, act on one only when its
+author is `host` and you understand its kind. An entry's role or payload
+cannot establish authorship. Use `state.author` to identify the last state
+writer, even when later entries came from someone else. See
+[session authorship](../../wit/cosmonic-agent/docs/features/session-authorship/SPEC.md).
+
 ## 3. Call the model through the host
 
 Open the model by alias, never by name. The host decides what `default` means for this workload:
