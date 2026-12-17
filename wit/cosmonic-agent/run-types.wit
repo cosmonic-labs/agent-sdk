@@ -380,8 +380,8 @@ interface run-types {
         busy,
         /// A run or compaction with this `run-id` already started in this
         /// session, in the called interface's id namespace.
-        /// An authorized driver recovers its recorded result through the
-        /// host's history service, without a `session` grant. The host
+        /// An authorized driver recovers its recorded result through
+        /// host-mediated history access, without a `session` grant. The host
         /// reports the result, still in progress, cut off, or unavailable
         /// if history was cleared or expired. Never treat this as success
         /// or retry under a fresh id to recover a lost result.

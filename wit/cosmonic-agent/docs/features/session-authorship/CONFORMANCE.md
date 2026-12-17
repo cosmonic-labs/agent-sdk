@@ -24,8 +24,9 @@ Requirements for the 0.5.0 `session` interface.
    have separate namespaces. All host origins share another namespace.
    Hosts retain at least 1024 ids per writer. Component ids never pre-empt
    host writes. Ids must be 1 to 128 UTF-8 bytes. Invalid ids change nothing.
-7. Hosts provide authorized drivers duplicate recovery through a history
-   service scoped to the session they may drive. It returns the recorded
+7. A host that binds a driver component provides it duplicate recovery
+   through host-mediated history access, scoped to the session it may
+   drive. It returns the recorded
    result, still in progress, cut off, or unavailable after history removal.
    It grants no `session` import. Drivers never treat `duplicate` as success
    or retry under a fresh id to recover a lost result.
