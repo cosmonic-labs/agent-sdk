@@ -1,0 +1,6 @@
+package cosmonic:session-test@0.1.0;
+
+// Tests the local session contract without changing the harness pins.
+world session-under-test {
+    import cosmonic:agent/session@0.5.0;
+}

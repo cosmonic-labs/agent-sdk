@@ -16,6 +16,23 @@ The task fetches locked WIT dependencies, builds minimal-agent and the [fetch-to
 cargo test --manifest-path tests/runner/Cargo.toml ungranted_tool_is_refused_before_dispatch
 ```
 
+The [session authorship cases](tests/session_authorship.rs) use the local
+`session.wit` and a session test host that stores typed authors. `build.rs`
+copies that WIT into `wit-session/deps` directly from the repository.
+They cover stamps, atomic rejection, state-only writes, entry-only writes,
+stale snapshots, duplicate retries scoped by writer, commit-id byte limits,
+reserved prefixes, clear, and retained author stamps.
+The runnable-agent fixtures keep their published 0.4.2 pins and use the same
+typed store through a compatibility adapter. That adapter returns stored
+component identities and refuses entries whose author 0.4 cannot represent.
+The runner also serves the local 0.5.0 session binding. Only its agent linker
+gets either session interface; its tool linker gets neither.
+
+The session grant fixtures have separate 0.4.2 and 0.5.0 WAT sources in
+[`tests/fixtures/session-import`](../fixtures/session-import). The 0.5.0
+fixture uses `other(option<string>)`; the 0.4.2 fixture uses `other(string)`.
+Rebuild each with the command at the top of its source file.
+
 ## Write a case
 
 Add a `#[tokio::test]` under [tests/](tests). Construct a `Scenario` with the agent component, user message and scripted replies. Set the agent's tool grants and each tool component's network or folder grants, then call `agent_test::run(&scenario).await?`. The returned `Finished` contains the agent's typed outcome, the host's record and the ordered journal entry kinds. A fixture fault, such as exhausting the model script, returns an error.
