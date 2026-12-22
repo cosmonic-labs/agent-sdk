@@ -12,6 +12,7 @@ This repository is the canonical source for:
 | [`harnesses/codex`](harnesses/codex) | Codex's agent loop as a reference agent harness, ported from openai/codex | Source only |
 | [`harnesses/pi`](harnesses/pi) | Pi's agent loop as a reference agent harness, built from unmodified upstream packages | Source only |
 | [`tests/runner`](tests/runner) | Rust test host and integration tests for scripted agent runs and tool grants | Source only |
+| [`skills/agent-sdk`](skills/agent-sdk) | An [Agent Skill](https://agentskills.io/) that teaches a coding agent to build agent harnesses, tools, and subagents on `cosmonic:agent`, versioned with the WIT | Source only |
 
 Everything here is licensed Apache-2.0. Third-party code carried in this repository is listed in [`NOTICE`](NOTICE).
 
