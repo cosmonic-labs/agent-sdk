@@ -33,7 +33,7 @@ If the change is breaking and you were not asked for a breaking release, stop an
 - For `cosmonic:agent` it also appears in `.github/scripts/wit/tool-documentation.mjs` (`VERSION`),
   the vectors in `tool-documentation.test.mjs`, and the fixtures beside them.
   See [Fixtures](#fixtures).
-- Update the [`agent-sdk` skill](../../../skills/agent-sdk/SKILL.md) in the same PR:
+- Update the [`cosmonic-agent-sdk` skill](../../../skills/cosmonic-agent-sdk/SKILL.md) in the same PR:
   `cosmonic-agent-version` in its frontmatter, every `@<version>` it names,
   and any guidance the change makes wrong. It describes exactly one version.
 - A variant that can grow ends in an `other` case.

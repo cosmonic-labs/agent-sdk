@@ -1,5 +1,5 @@
 ---
-name: agent-sdk
+name: cosmonic-agent-sdk
 description: Build on the Cosmonic Agent SDK, the `cosmonic:agent` WIT package (0.5.0), where an agent harness (the loop that calls a model and tools) and each tool run as sandboxed WebAssembly components and a host holds the model, the keys, and the session. Covers choosing a `cosmonic:agent` world, implementing `run`, writing a tool as a WIT interface, tool documentation and tool progress, subagents with spawn, mailbox messages, approvals, and budgets, and testing tools and harnesses locally. Use when the user asks to build an agent or agent harness on `cosmonic:agent` or the Cosmonic Agent SDK, write a tool for such an agent, port an agent loop to `cosmonic:agent`, spawn or coordinate subagents, or names `runnable-agent`, `tool-reporting`, or `tool-documentation`. Not for other agent SDKs or frameworks, or for agent work that does not target `cosmonic:agent`.
 license: Apache-2.0
 metadata:
