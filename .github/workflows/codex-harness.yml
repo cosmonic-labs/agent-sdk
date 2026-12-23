@@ -44,6 +44,11 @@ jobs:
 
       - uses: ./.github/actions/setup-harness
 
+      # The sandbox gate's allowlist, against import lists measured from real
+      # builds. Every harness workflow runs on a change here; this one tests it.
+      - name: Test the sandbox gate
+        run: node --test harnesses/shared/scripts/*.test.mjs
+
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning] -- nothing built here is published
         with:
           workspaces: |
