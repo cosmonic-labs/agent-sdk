@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use wasmtime::Engine;
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
+use wasmtime_wasi::cli::{IsTerminal, StdoutStream};
 use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 use wasmtime_wasi_http::{WasiHttpCtx, WasiHttpCtxView, WasiHttpView};
 
@@ -148,7 +149,7 @@ impl Host {
         folders: &[spec::Folder],
     ) -> anyhow::Result<State> {
         let mut wasi = WasiCtxBuilder::new();
-        wasi.inherit_stderr();
+        stdio(&mut wasi);
         for f in folders {
             let perms = if f.writable {
                 FsPerms::ReadWrite
@@ -184,6 +185,33 @@ impl Host {
             },
             host: Arc::clone(self),
         })
+    }
+}
+
+/// Standard input and the terminal queries carry nothing (CONFORMANCE 2.11):
+/// stdin is empty, and no stream is a terminal, even when the runner's own
+/// stderr is one. A guest's stderr still reaches the runner's, for debugging.
+fn stdio(wasi: &mut WasiCtxBuilder) {
+    wasi.stdin(tokio::io::empty())
+        .stderr(NotATerminal(std::io::stderr()));
+}
+
+/// An output stream that never reports a terminal.
+struct NotATerminal<T>(T);
+
+impl<T> IsTerminal for NotATerminal<T> {
+    fn is_terminal(&self) -> bool {
+        false
+    }
+}
+
+impl<T: StdoutStream> StdoutStream for NotATerminal<T> {
+    fn async_stream(&self) -> Box<dyn tokio::io::AsyncWrite + Send + Sync> {
+        self.0.async_stream()
+    }
+
+    fn p2_stream(&self) -> Box<dyn wasmtime_wasi::p2::OutputStream> {
+        self.0.p2_stream()
     }
 }
 
@@ -241,6 +269,78 @@ pub fn linker(engine: &Engine) -> wasmtime::Result<Linker<State>> {
     tools::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s)?;
     run_types::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s)?;
     Ok(linker)
+}
+
+#[cfg(test)]
+mod stdio_carries_nothing {
+    use super::*;
+    use wasmtime_wasi::cli::WasiCliView;
+    use wasmtime_wasi::p2::StreamError;
+    use wasmtime_wasi::p2::bindings::sync::cli as p2;
+    use wasmtime_wasi::p2::bindings::sync::io::streams::HostInputStream;
+    use wasmtime_wasi::p3::bindings::cli as p3;
+
+    struct View {
+        ctx: WasiCtx,
+        table: ResourceTable,
+    }
+
+    impl WasiView for View {
+        fn ctx(&mut self) -> WasiCtxView<'_> {
+            WasiCtxView {
+                ctx: &mut self.ctx,
+                table: &mut self.table,
+            }
+        }
+    }
+
+    /// The runner's WASI context, as every component it runs gets it.
+    fn view() -> View {
+        let mut wasi = WasiCtxBuilder::new();
+        stdio(&mut wasi);
+        View {
+            ctx: wasi.build(),
+            table: ResourceTable::new(),
+        }
+    }
+
+    /// Through the WASI 0.2 binding. WASI 0.3's `read-via-stream` reads the
+    /// same configured stream, but reading it needs a running component.
+    #[test]
+    fn stdin_is_at_end_of_file() -> anyhow::Result<()> {
+        let mut v = view();
+        let stdin = p2::stdin::Host::get_stdin(&mut v.cli())?;
+        match HostInputStream::blocking_read(&mut v.table, stdin, 1) {
+            Err(StreamError::Closed) => Ok(()),
+            other => anyhow::bail!("stdin read gave {other:?}, not end of file"),
+        }
+    }
+
+    #[test]
+    fn no_stream_is_a_terminal() -> anyhow::Result<()> {
+        let mut v = view();
+        let mut cli = v.cli();
+        assert!(p2::terminal_stdin::Host::get_terminal_stdin(&mut cli)?.is_none());
+        assert!(p2::terminal_stdout::Host::get_terminal_stdout(&mut cli)?.is_none());
+        assert!(p2::terminal_stderr::Host::get_terminal_stderr(&mut cli)?.is_none());
+        assert!(p3::terminal_stdin::Host::get_terminal_stdin(&mut cli)?.is_none());
+        assert!(p3::terminal_stdout::Host::get_terminal_stdout(&mut cli)?.is_none());
+        assert!(p3::terminal_stderr::Host::get_terminal_stderr(&mut cli)?.is_none());
+        Ok(())
+    }
+
+    /// Holds even when the stream behind it is a terminal, as an inherited
+    /// stderr is when the tests run in one.
+    #[test]
+    fn a_terminal_behind_it_is_hidden() {
+        struct Tty;
+        impl IsTerminal for Tty {
+            fn is_terminal(&self) -> bool {
+                true
+            }
+        }
+        assert!(!NotATerminal(Tty).is_terminal());
+    }
 }
 
 #[cfg(test)]

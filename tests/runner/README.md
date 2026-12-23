@@ -1,6 +1,6 @@
 # Agent tests
 
-The `agent-test` crate hosts an agent component with a scripted model, an in-memory session and the tools each test grants. Rust integration tests drive the agent through its `run` export and inspect the host's record of dispatched calls, refusals, HTTP requests and journal entries. Granted HTTP requests receive fixture responses. The tests need no model credentials or live services.
+The `agent-test` crate hosts an agent component with a scripted model, an in-memory session and the tools each test grants. Rust integration tests drive the agent through its `run` export and inspect the host's record of dispatched calls, refusals, HTTP requests and journal entries. Granted HTTP requests receive fixture responses. The tests need no model credentials or live services. Like any conforming host, the runner serves every component an empty stdin and reports no terminal ([CONFORMANCE 2.11](../../wit/cosmonic-agent/docs/features/subagents/CONFORMANCE.md#211-standard-input-and-terminals-carry-nothing)); a component's stderr still reaches the runner's, for debugging.
 
 ## Run the suite
 

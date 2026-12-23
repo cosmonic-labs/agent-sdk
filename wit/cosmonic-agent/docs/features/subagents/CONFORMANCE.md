@@ -237,6 +237,21 @@ No interface reports the configured values to a guest, except as `max` in an `ov
 The host shows the operator each root's resolved budget, and for each item whether the binding or a default supplied it,
 and records it with the root's admission (12.1).
 
+### 2.11 Standard input and terminals carry nothing
+
+By default, the host serves every component an empty standard input and no terminal:
+
+- Every read of `wasi:cli/stdin` finds end of file, with no bytes.
+  In WASI 0.3, `read-via-stream` returns a stream that ends without a byte and a future that resolves `ok`.
+  In WASI 0.2, the stream `get-stdin` returns yields no bytes, and `blocking-read` reports `closed`.
+- `get-terminal-stdin`, `get-terminal-stdout`, and `get-terminal-stderr` return `none`,
+  even when the host's own standard streams are terminals.
+
+A component gets real input or a terminal only when the operator deliberately configures that component for it,
+never through a grant a request carries.
+Served this way, these interfaces give a component no input and tell it nothing about the host's terminal.
+The baseline admits them (3.3); SPEC 3.3 says why.
+
 ## 3. Every implementer: identity and reach
 
 ### 3.1 Checking one session per workload
@@ -255,18 +270,23 @@ and map them to the session.
 
 Read a component's import list from the pinned binary before running anything.
 Refuse (`invalid`) a component that imports a capability its baseline and grants do not cover.
-The baseline is the role's world:
+The baseline is what every role gets (the first four rows below), plus the role's world:
 `agent` for an agent component, plus the imports of the powers it was given;
-for a tool component, only function-less type interfaces.
+for a tool component, nothing more.
 Every other import needs a grant that covers it:
 
 | Import | Covered by |
 | --- | --- |
-| `wasi:clocks`, `wasi:random`, `wasi:cli/environment`, `wasi:cli/exit`, `wasi:cli/stdout` and `stderr`, type-only interfaces such as `session-status-types` | the baseline, for every role |
+| `wasi:clocks`, `wasi:random`, `wasi:cli/environment`, `wasi:cli/exit`, `wasi:cli/stdout`, and `wasi:cli/stderr` | the baseline, for every role |
+| `wasi:cli/stdin`, `wasi:cli/terminal-stdin`, `wasi:cli/terminal-stdout`, and `wasi:cli/terminal-stderr` | the baseline, for every role, served empty and with no terminal (2.11) |
+| `wasi:io/error`, `wasi:io/poll`, and `wasi:io/streams` (WASI 0.2 only), which act only on an error, stream, or pollable another import returned | the baseline, for every role |
+| Function-less type interfaces, such as `wasi:cli/types` (WASI 0.3 only), `wasi:cli/terminal-input`, `wasi:cli/terminal-output`, and `session-status-types` | the baseline, for every role |
 | `wasi:filesystem` | a `volume-grant` |
 | `wasi:http` (outgoing), `wasi:sockets` of every kind, `wasi:sockets/ip-name-lookup` | `allowed-hosts`; name lookup counts as network reach, since a query can carry data |
 | `cosmonic:agent` model and tool interfaces | the agent role's world, never a grant (3.12) |
 | anything else | an `interface-grant` naming exactly that interface |
+
+Unless a row says otherwise, each `wasi:` row covers WASI 0.2 and WASI 0.3, at any patch version.
 
 ### 3.4 Unused grants are dropped
 
@@ -1427,6 +1447,11 @@ A tool component that imports no HTTP or socket interface but is granted allowed
 the hosts are dropped before the ceiling check.
 A component importing a capability nothing grants: `invalid`.
 An interface grant naming `cosmonic:agent/spawn`: `invalid`.
+A tool component that imports `wasi:cli/stdin`, `wasi:cli/types`, and the five `terminal-*` interfaces at WASI 0.3,
+as Rust's standard library adds for `wasm32-wasip3`: admitted with no grant.
+The same imports at WASI 0.2, with `wasi:io/error`, `poll`, and `streams` and without `types`: admitted with no grant.
+Either way, a read of its stdin finds end of file with no bytes (in 0.3, the future resolves `ok`),
+and each `get-terminal-*` returns `none`, even when the host's own standard streams are terminals (2.11).
 
 ### 13.6 Never beyond an ancestor
 

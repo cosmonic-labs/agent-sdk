@@ -129,6 +129,12 @@ A component can call only what it imports, and the import list is in the binary,
 so a tool that cannot open a socket is a property of the binary a person can be shown, not a promise.
 One rule also covers cases that would otherwise each need a special refusal.
 
+The baseline every role gets includes standard input and the terminal queries,
+because Rust's standard library imports them on every panic path, and every async export has one.
+Refusing them would refuse nearly every Rust component, whether built for WASI 0.2 or 0.3.
+The host serves standard input empty and answers that no stream is a terminal (CONFORMANCE 2.11),
+so admitting them gives a component no input and tells it nothing about the host's terminal.
+
 ### 3.4 State on the subagent, not a notice queue
 
 What a parent needs about a subagent is the current state of the last run it started there,
