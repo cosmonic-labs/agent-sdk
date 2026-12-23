@@ -5,8 +5,7 @@ component in a run against a host that plays the model. None of them need model 
 
 Sources: `components/minimal-agent/README.md` (Test), `docs/guides/building-a-harness.md` section
 8, `tests/runner/README.md`, `xtask/src/main.rs`, and
-`wit/cosmonic-agent/docs/features/tool-documentation/README.md`. The Wasmtime commands below were run on Wasmtime
-49.0.2 against `components/units-tool` built for `wasm32-wasip3` with Rust 1.100.1.
+`wit/cosmonic-agent/docs/features/tool-documentation/README.md`.
 
 Paths are in [cosmonic-labs/agent-sdk](https://github.com/cosmonic-labs/agent-sdk) at the release this skill describes. A bare `.wit` file name is in `wit/cosmonic-agent/`.
 
@@ -41,15 +40,15 @@ mod tests {
 }
 ```
 
-Run it with plain `cargo test`. Verified by adding this test to a copy of units-tool, whose
-`generate!` world only exports; units-tool itself ships no tests.
+Run it with plain `cargo test`. This works when the `generate!` world only exports, as a tool's
+does.
 
 ### 2. The built component, with `wasmtime run --invoke`
 
-Wasmtime runs WASI 0.3 components by default from version 46, so no `-S p3` or component-model
-flags are needed. `--invoke` calls one exported function. Its arguments are written in **WAVE**
-(WebAssembly Value Encoding, a text form of WIT values: records in braces, enum and variant cases by
-name):
+The Wasmtime CLI has WASI 0.3 and the component model's async support on by default from v46, so
+`wasmtime run` needs no `-S p3` or `-W component-model-async` flag. `--invoke` calls one exported
+function. Its arguments are written in **WAVE** (WebAssembly Value Encoding, a text form of WIT
+values: records in braces, enum and variant cases by name):
 
 ```shell
 $ wasmtime run --invoke 'convert({value: 100.0, from: celsius, to: fahrenheit})' units_tool.wasm
@@ -61,16 +60,29 @@ err(below-absolute-zero("226.85 below absolute zero"))
 This exercises the real component with the real types, the way a host calls it after translating
 the model's JSON. Use it to check each `result` case and each error message the model will read.
 
-- Name the function bare (`convert`). Qualified forms such as
-  `example:units/temperature#convert` failed to parse on Wasmtime 49.0.2.
-  [VERIFY: how to pick a function when two exported interfaces share a name.]
-- [VERIFY: the Wasmtime flags that give `--invoke` a granted folder (`--dir`) or outgoing HTTP for a
-  tool that imports `wasi:filesystem` or `wasi:http/client` on WASI 0.3.]
+- A bare name (`convert`) works when only one exported interface has a function by that name. When
+  two do, qualify it as `<package>/<interface>.<function>@<version>`:
+
+  ```shell
+  wasmtime run --invoke 'example:units/temperature.convert@0.1.0({value: 100.0, from: celsius, to: fahrenheit})' units_tool.wasm
+  ```
+
+- A tool that imports `wasi:http/client` needs `-S http`, or Wasmtime refuses to instantiate it at
+  all. A tool that imports `wasi:filesystem` gets a folder with `--dir <host-path>::<guest-path>`:
+
+  ```shell
+  wasmtime run -S http --dir ./fixtures::/data --invoke 'list-dir("/data")' my_tool.wasm
+  ```
+
+  Wasmtime lets such a tool reach any address, so this checks what the tool does, not what its
+  grants allow.
 
 ### 3. A tool that imports `tool-reporting`
 
 Plain Wasmtime has no `cosmonic:agent/tool-reporting`, so `--invoke` fails with "function
-implementation is missing". Plug in a no-op reporter for local runs. Its world:
+implementation is missing". Plug in a no-op reporter for local runs with **`wac`** (the WebAssembly
+Compositions tool, which links components into one by connecting one's exports to another's
+imports). The reporter's world:
 
 ```wit
 package local:noop-reporting;
@@ -134,6 +146,19 @@ exports its own interface.
 
 ## Test a harness
 
+**The repository's test hosts run 0.4.2 harnesses.** `components/minimal-agent/test-host`,
+`harnesses/shared/test-host`, and the `tests/runner` integration runner all bind
+`cosmonic:agent@0.4.2`, and the runner builds its fixtures for `wasm32-wasip2`. A harness built
+against 0.5.0 imports `@0.5.0` interfaces, which they do not serve. Use them as the pattern for a
+test host of your own:
+
+- Embed the `wasmtime` crate with its `component-model-async` Cargo feature. It is in the crate's
+  default features; name it when you set `default-features = false`, as these hosts do.
+- Call `Config::wasm_component_model_async(true)` on the engine's `Config`.
+- Serve WASI 0.3 from `wasmtime-wasi` with its `p3` feature.
+
+The runner's session-authorship tests already exercise the 0.5.0 `session` interface directly.
+
 ### 1. Logic, with `cargo test`
 
 Cover the parts of a run that need no host: validation, journal shapes, tool ordering, and timeout
@@ -144,7 +169,8 @@ imports and test them with Node, as `harnesses/shared/js` does.
 
 A harness imports `cosmonic:agent` interfaces, so plain Wasmtime cannot run it. The repository has
 small Wasmtime hosts that play the model, the session store, and a few tools, and start every run
-on a fresh instance, so anything kept in memory is gone, as it can be on a real host:
+on a fresh instance, so anything kept in memory is gone, as it can be on a real host. For the 0.4.2
+reference harness:
 
 ```shell
 cd components/minimal-agent/test-host
@@ -157,7 +183,7 @@ a tool call.
 
 ### 3. Integration tests, with `cargo xtask agent-tests`
 
-From the agent-sdk root, with Node, Rust, and `wkg` 0.16.0:
+For 0.4.2 harnesses, from the agent-sdk root, with Node, Rust, and `wkg` 0.16.0:
 
 ```shell
 cargo xtask agent-tests
@@ -176,12 +202,6 @@ cargo test --manifest-path tests/runner/Cargo.toml ungranted_tool_is_refused_bef
 
 `tests/runner/tests/minimal_agent.rs` shows assertions on a call's arguments and result, a refused
 tool or HTTP request, a granted folder, an unknown outcome, and tools added or removed mid-run.
-
-**Version note:** the runner's `agent-under-test` world includes `runnable-agent@0.4.2`, and its
-build targets `wasm32-wasip2`, so it drives harnesses built against 0.4.2. Its session-authorship
-tests exercise the 0.5.0 `session` interface directly. [VERIFY: when the runner moves to
-`runnable-agent@0.5.0`; until then a 0.5.0 harness is tested with a test host of your own built on
-`wasmtime` 46 or newer with `component-model-async`.]
 
 ## Test a host
 

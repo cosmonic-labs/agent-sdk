@@ -1,6 +1,6 @@
 ---
 name: cosmonic-agent-sdk
-description: Build on the Cosmonic Agent SDK, the `cosmonic:agent` WIT package (0.5.0), where an agent harness (the loop that calls a model and tools) and each tool run as sandboxed WebAssembly components and a host holds the model, the keys, and the session. Covers choosing a `cosmonic:agent` world, implementing `run`, writing a tool as a WIT interface, tool documentation and tool progress, subagents with spawn, mailbox messages, approvals, and budgets, and testing tools and harnesses locally. Use when the user asks to build an agent or agent harness on `cosmonic:agent` or the Cosmonic Agent SDK, write a tool for such an agent, port an agent loop to `cosmonic:agent`, spawn or coordinate subagents, or names `runnable-agent`, `tool-reporting`, or `tool-documentation`. Not for other agent SDKs or frameworks, or for agent work that does not target `cosmonic:agent`.
+description: Build on the Cosmonic Agent SDK, the `cosmonic:agent` WIT package (0.5.0), where an agent harness (the loop that calls a model and tools) and each tool run as sandboxed WebAssembly components and a host holds the model, the keys, and the session. Covers choosing a `cosmonic:agent` world, implementing `run`, writing a tool as a WIT interface, tool documentation and tool progress, subagents with spawn, mailbox messages, approvals, and budgets, and testing tools and harnesses locally. Use when the user asks to build an agent or agent harness on `cosmonic:agent` or the Cosmonic Agent SDK, write a tool for such an agent, port an agent loop to `cosmonic:agent`, spawn or coordinate subagents with `cosmonic:agent`, or names `runnable-agent`, `tool-reporting`, or `tool-documentation`. Not for other agent SDKs or frameworks, or for agent work that does not target `cosmonic:agent`.
 license: Apache-2.0
 metadata:
   cosmonic-agent-version: "0.5.0"
@@ -48,7 +48,9 @@ is. A harness never gets network or file access of its own.
 
 `cosmonic:agent` is published to `ghcr.io/cosmonic-labs/cosmonic/agent`. The registry mapping is
 [`wit/wkg-registries.toml`](https://github.com/cosmonic-labs/agent-sdk/blob/main/wit/wkg-registries.toml)
-in the agent-sdk repository. Copy it into the project, then fetch:
+in the agent-sdk repository. Copy it into the project, then fetch with **`wkg`**, the WebAssembly
+package tool that downloads WIT packages from OCI registries the way `npm install` downloads npm
+packages:
 
 ```shell
 export WKG_CONFIG_FILE=$PWD/wkg-registries.toml
@@ -65,7 +67,8 @@ behind feature gates and can change shape in any patch release.
 
 A **world** is the full list of what a component imports and exports. Pick one from
 [`world.wit`](https://github.com/cosmonic-labs/agent-sdk/blob/main/wit/cosmonic-agent/world.wit),
-then spell it out in your own WIT so a reviewer reads every import in one place.
+then spell its imports and exports out in your own WIT rather than writing `include`, so a
+reviewer reads every import in one place. Both forms build the same component.
 
 | World | For | Imports | Exports |
 | --- | --- | --- | --- |
@@ -74,7 +77,7 @@ then spell it out in your own WIT so a reviewer reads every import in one place.
 | `compactable-agent` | A harness that also summarizes when its driver asks | `agent` | `run`, `compact` |
 | `run-client`, `compact-client` | A driver, a protocol adapter, or a test double | `run` (and `compact`) | nothing |
 | `hold-client` | A component that decides approvals for a grantor | `holds` | nothing |
-| `tool-provider` | A host's tool dispatcher, or a bridge to tools defined elsewhere such as MCP | nothing | `tools` |
+| `tool-provider` | A host's tool dispatcher, or a bridge to tools defined elsewhere, such as MCP (Model Context Protocol) servers | nothing | `tools` |
 | `tool-documentation-provider` | The generated docs component composed into a tool | nothing | `tool-documentation` |
 
 A tool you build targets **none** of these. It has a world of its own that exports its own
@@ -88,8 +91,15 @@ A harness adds the powers it needs on top of `runnable-agent`:
 package acme:coordinator@0.1.0;
 
 world coordinator {
-    include cosmonic:agent/runnable-agent@0.5.0;
+    // runnable-agent, spelled out
+    import cosmonic:agent/inference-types@0.5.0;
+    import cosmonic:agent/models@0.5.0;
+    import cosmonic:agent/chat@0.5.0;
+    import cosmonic:agent/session@0.5.0;
+    import cosmonic:agent/tools@0.5.0;
+    export cosmonic:agent/run@0.5.0;
 
+    // the powers this harness adds
     import cosmonic:agent/session-tree@0.5.0;
     import cosmonic:agent/spawn@0.5.0;
     import cosmonic:agent/mailbox@0.5.0;
@@ -98,8 +108,9 @@ world coordinator {
 
 ## Feature gates
 
-Enable each unstable feature you use, together with the ones it needs. With wit-bindgen in Rust,
-list them in `generate!` as `features: [...]`.
+Enable each unstable feature you use, together with the ones it needs. In Rust, bindings come from
+**wit-bindgen**, a crate whose `generate!` macro turns WIT into Rust traits and types at compile
+time. List the features there as `features: [...]`.
 
 | Feature | Interfaces | Needs |
 | --- | --- | --- |
@@ -119,7 +130,8 @@ Stable without any feature: `agent`, `tool-provider`, the inference worlds, `too
 ## Build target
 
 - **New project:** build for WASI 0.3 with `wasm32-wasip3`. On Rust 1.100 or newer the target ships
-  with a prebuilt standard library:
+  with a prebuilt standard library. Make the crate a `cdylib` with `wit-bindgen` as a dependency
+  (the full `Cargo.toml` is in [references/tools.md](references/tools.md#2-implement-it)), then:
 
   ```shell
   rustup target add wasm32-wasip3
@@ -130,15 +142,18 @@ Stable without any feature: `agent`, `tool-provider`, the inference worlds, `too
   `.wash/config.yaml` `build.command`, a `Makefile`, or a CI workflow). Do not switch it as a
   side effect of another change.
 
-Keep `wit-bindgen` on the version your `wasip3` crate depends on, so both share one async runtime.
+Use `wit-bindgen` 0.64. A tool that calls WASI 0.3 interfaces such as `wasi:http/client` from Rust
+also depends on the `wasip3` crate, the WASI 0.3 bindings; `wasip3` 0.12 is built on `wit-bindgen`
+0.64, so the two share one async runtime. Keep them on matching versions when you upgrade either.
 Versions of `wit-bindgen` before 0.59 trap on Wasmtime 48. For JavaScript, see the QuickJS notes in
 [references/harness.md](references/harness.md#javascript).
 
 ## Rules that hold everywhere
 
 1. **The import list is the reach.** A component can touch only what it imports and the host
-   grants. Check it on every build with `wasm-tools component wit <component.wasm>`, and fail the
-   build on any import you did not intend.
+   grants. Check it on every build with `wasm-tools component wit <component.wasm>` (`wasm-tools` is
+   the standard command-line tool for inspecting WebAssembly components), and fail the build on
+   any import you did not intend.
 2. **The host owns models, keys, tools, and storage.** A harness opens a model by alias
    (`models.open("default")`), never by endpoint, and never holds a credential.
 3. **Commit before you act.** A harness writes the person's message before `run` returns, and

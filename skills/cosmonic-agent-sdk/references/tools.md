@@ -96,8 +96,8 @@ These are the translation rules in the package design note. Write the WIT for th
 - Export your own interfaces and **nothing from `cosmonic:agent`**, with one exception:
   `tool-documentation`, which is metadata (step 5).
 - Never export `cosmonic:agent/tools` from a tool you build. That interface is served by a host's
-  tool dispatcher, or by a bridge to tools defined elsewhere, such as an MCP bridge, which lists its
-  own definitions and parses JSON itself.
+  tool dispatcher, or by a bridge to tools defined elsewhere, such as a bridge to MCP (Model Context
+  Protocol) servers, which lists its own definitions and parses JSON itself.
 - Import only what the tool needs. `cosmonic:agent/tool-reporting` (step 6) and the type-only
   `tool-progress-types` are the only `cosmonic:agent` imports a tool has.
 
@@ -105,7 +105,32 @@ For WIT design beyond these rules, load the `wit-interface-design` skill.
 
 ## 2. Implement it
 
-From `components/units-tool/src/lib.rs`:
+A tool is a Rust library crate built as a `cdylib`, so the build writes a `.wasm` file. Its
+`Cargo.toml`:
+
+```toml
+[package]
+name = "units-tool"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "0.64.1"   # default features include async
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+```
+
+Without `crate-type = ["cdylib"]`, Cargo builds only an `.rlib` and writes no component. Put the WIT
+from step 1 in `wit/`, beside `Cargo.toml`. A tool that also calls WASI 0.3 interfaces, such as
+`wasi:http/client`, adds `wasip3 = "0.12.0"`.
+
+The code, from `components/units-tool/src/lib.rs`:
 
 ```rust
 mod bindings {
@@ -143,13 +168,20 @@ wasm-tools component wit target/wasm32-wasip3/release/units_tool.wasm
 ```
 
 For units-tool on `wasm32-wasip3`, the second command lists `export example:units/temperature@0.1.0`
-and the `wasi:cli` and `wasi:clocks` 0.3 imports that Rust's standard library brings in. Nothing
-reaches the network or the filesystem. Verified with Rust 1.100.1 and `wit-bindgen` 0.62.
+and these imports, all from Rust's standard library:
 
-[VERIFY: whether every host admits the `wasi:cli/stdin` and `wasi:cli/terminal-*` imports that Rust's
-standard library adds. `wit/cosmonic-agent/docs/features/subagents/CONFORMANCE.md` 3.3 lists only `wasi:cli/environment`,
-`exit`, `stdout`, and `stderr` in the baseline for a loaded or spawned component, and 3.5 refuses an
-unclassified import.]
+- `wasi:clocks/types`, `monotonic-clock`, and `system-clock`
+- `wasi:cli/environment`, `exit`, `types`, `stdout`, and `stderr`
+- `wasi:cli/stdin`, `terminal-input`, `terminal-output`, `terminal-stdin`, `terminal-stdout`, and
+  `terminal-stderr`
+
+Nothing reaches the network or the filesystem.
+
+**Where `stdin` and the terminal interfaces come from.** Code that can panic links the standard
+library's panic message, and that output path brings in the whole list above. Every `async` export
+can panic, so every async tool or harness built with `std` carries these imports, whatever its own
+code does. Setting `panic = "abort"` does not remove them, because the message prints before the
+abort. Step 4 says what a host needs to admit them.
 
 ## 4. Grants: what the tool can reach
 
@@ -158,10 +190,18 @@ A tool's reach is its **grants intersected with its imports**, decided before it
 | The tool imports | It needs a grant of |
 | --- | --- |
 | Nothing beyond the baseline (`wasi:clocks`, `wasi:random`, `wasi:cli/environment`, `exit`, `stdout`, `stderr`, type-only interfaces) | nothing |
+| `wasi:cli/stdin`, `terminal-stdin`, `terminal-stdout`, or `terminal-stderr` (Rust's standard library, step 3) | an interface grant naming each one |
 | `wasi:http/client` (outgoing HTTP), any `wasi:sockets`, or `wasi:sockets/ip-name-lookup` | allowed hosts. Name lookup counts as network reach, since a query can carry data |
 | `wasi:filesystem` | a volume |
 | Anything else | an interface grant naming exactly that interface |
 
+- **Rust's standard-library imports need grants.** Under the conformance rules a host refuses a
+  `wasm32-wasip3` Rust tool until it holds four interface grants, each naming one import exactly,
+  with the version its import list shows: `wasi:cli/stdin@0.3.0`, `wasi:cli/terminal-stdin@0.3.0`,
+  `wasi:cli/terminal-stdout@0.3.0`, and `wasi:cli/terminal-stderr@0.3.0` for units-tool. (A tool
+  that also uses the `wasip3` crate imports them at its WASI version, such as `@0.3.2`.)
+  `wasi:cli/types`, `terminal-input`, and `terminal-output` declare no functions, so they count as
+  type-only interfaces and need nothing.
 - **Grants are per component.** A tool's network and storage permissions belong to the component that
   serves it, never to the agent. A harness has no allowed hosts at all.
 - **A grant for an interface the component does not import is dropped.** A tool that does not
@@ -187,8 +227,10 @@ and 3.17, `docs/guides/portability.md` (One manifest, many hosts),
 A built component keeps its types but drops doc comments, which are what the model reads. Compose a
 small generated docs provider into the tool, so the docs travel with the component's digest,
 signature, and admission. This is unstable, behind `agent-tool-documentation`. You need
-`wasm-tools`, `wac`, Node, and a checkout of agent-sdk at the release you target (for
-`.github/scripts/wit/tool-documentation.mjs`, which writes the provider for its own version).
+`wasm-tools`, **`wac`** (the WebAssembly Compositions tool, which links components into one by
+connecting one's exports to another's imports), Node, and a checkout of agent-sdk at the release
+you target (for `.github/scripts/wit/tool-documentation.mjs`, which writes the provider for its own
+version).
 
 Run these after the tool's last build step, and before you compute its digest, sign, or publish:
 
@@ -223,7 +265,6 @@ export docs...;
 
 Step 4 prints `"status":"ok"`, and `wasm-tools component wit dist/tool.documented.wasm` lists the
 tool's export plus `export cosmonic:agent/tool-documentation@0.5.0`, with the imports unchanged.
-Verified end to end on units-tool built for `wasm32-wasip3`.
 
 - The package must match the exported functions exactly, down to field and case names. A host that
   finds a mismatch uses none of the docs and by default refuses the component.
@@ -305,8 +346,10 @@ Source: `tools.wit`, `wit/cosmonic-agent/README.md` (What makes a component a to
       `tool-documentation`
 - [ ] Each function takes one record, has a doc comment that says when to use it, and returns a
       `result`
-- [ ] `wasm-tools component wit` shows only the imports the tool needs
+- [ ] `Cargo.toml` has `crate-type = ["cdylib"]` and `wit-bindgen` 0.64
+- [ ] `wasm-tools component wit` shows only the imports the tool needs, plus the standard library's
 - [ ] The grants you will ask for match the imports: hosts only for `wasi:http` or sockets, a volume
-      only for `wasi:filesystem`
+      only for `wasi:filesystem`, and interface grants for `wasi:cli/stdin` and the three
+      `terminal-std*` interfaces
 - [ ] Docs composed in and verified, or the WIT package published beside the component
 - [ ] Logic tested with `cargo test`, and the built component invoked once (see [testing.md](testing.md))

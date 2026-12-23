@@ -33,8 +33,15 @@ component that imports a power it was not given is refused at `spawn`.
 
 ```wit
 world coordinator {
-    include cosmonic:agent/runnable-agent@0.5.0;
+    // runnable-agent, spelled out
+    import cosmonic:agent/inference-types@0.5.0;
+    import cosmonic:agent/models@0.5.0;
+    import cosmonic:agent/chat@0.5.0;
+    import cosmonic:agent/session@0.5.0;
+    import cosmonic:agent/tools@0.5.0;
+    export cosmonic:agent/run@0.5.0;
 
+    // the powers this harness adds
     import cosmonic:agent/session-tree@0.5.0;
     import cosmonic:agent/spawn@0.5.0;
 }

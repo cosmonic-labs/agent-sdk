@@ -33,7 +33,10 @@ Add `export cosmonic:agent/compact@0.5.0;` once you summarize on request (step 6
 `import cosmonic:agent/tool-progress@0.5.0;` only if the harness shows tool progress to a person
 (step 7). Powers such as `spawn` are in [subagents.md](subagents.md).
 
-`run`, `run-types`, and `compact` are behind `agent-run`. In Rust:
+`run`, `run-types`, and `compact` are behind `agent-run`. Set the crate up as a `cdylib` with
+`wit-bindgen` 0.64, using the `Cargo.toml` in [tools.md](tools.md#2-implement-it) step 2 with your
+own package name. Fetch the WIT into `wit/deps/` (see Get the WIT in `SKILL.md`), put your world in
+`wit/`, and generate the bindings:
 
 ```rust
 wit_bindgen::generate!({
@@ -43,6 +46,12 @@ wit_bindgen::generate!({
     generate_all,
 });
 ```
+
+Built for `wasm32-wasip3`, a harness carries the same standard-library imports as a tool, including
+`wasi:cli/stdin` and the terminal interfaces ([tools.md](tools.md#3-build-it-and-check-its-reach)
+step 3 says why, and step 4 which grants they need). If you copy
+`harnesses/shared/scripts/check-harness.mjs` as your import allowlist, add `types` to its `wasi:cli`
+pattern: WASI 0.3 adds the type-only `wasi:cli/types`, which the script does not list yet.
 
 Source: `docs/guides/building-a-harness.md` sections 1 and 7, adapted from 0.4.2 to 0.5.0 imports.
 
@@ -57,9 +66,8 @@ run: async func(message: user-message, options: run-options) -> result<started-r
 before the future resolves. See `components/minimal-agent/src/run.rs` for the shape.
 
 **Validate before writing anything.** Refuse with `invalid-input` an empty message, a `run-id`
-outside 1 to 124 bytes, a compaction id outside 1 to 120 bytes, a `schema` that is not JSON, and
-anything else you cannot honor. A refusal (`busy`, `duplicate`, `invalid-input`, `unavailable`,
-`other`) writes nothing.
+outside 1 to 124 bytes, a `schema` that is not JSON, and anything else you cannot honor. A refusal
+(`busy`, `duplicate`, `invalid-input`, `unavailable`, `other`) writes nothing.
 
 **Accept in this order:**
 
@@ -98,8 +106,13 @@ the conversation is complete (see `components/minimal-agent/src/model.rs`). On e
   `context-length-exceeded`); after, a `generation-error`. A `timed-out` case carries a `timeout`
   record (`timeout-ms` and an optional `hint` for how to retry within it).
 - **Continue on `pause-turn`:** append the reply and call again.
-- **Pass the run's `effort` and `trace-parent`** in `chat-options`. Offer only the levels in the
-  model description's `effort-levels`; an empty list does not mean the model takes no effort.
+- **Pass the run's `effort` and `trace-parent`** in `chat-options`. Send the run's `effort` as it
+  is, even when the model description's `effort-levels` is empty or does not list it: an empty list
+  means the provider's levels are unknown, not that the model takes no effort, and an unlisted level
+  may still be sent. The provider then follows your `on-unrepresentable` policy: under `adapt` it
+  maps the level to one it accepts and reports the change, and under `refuse` it fails the request.
+  When the run sets no `effort`, the choice is yours: pick from `effort-levels`, or send none when
+  the list is empty.
 - **Record the call:** commit `agent.op.v1` (`target: "model"`, a fresh op id) before it, and
   `agent.op-result.v1` after.
 
@@ -196,6 +209,10 @@ Compaction asks the model to summarize older context and replaces it with the su
 when (`threshold`, `overflow` after `context-length-exceeded`, or `requested` through `compact`);
 the contract fixes how it is recorded. The reference ports compact at 90% of `context-length`.
 
+- `compact` takes the same `run-options` as `run`. Its `run-id` is the compaction id: refuse one
+  outside 1 to 120 bytes with `invalid-input`, so the commit id `compact:<run-id>` fits the 128-byte
+  limit. Compaction ids and run ids are separate namespaces. Return `duplicate`, writing nothing,
+  for an id that already has an `agent.compact.v1` in the journal.
 - The summary call is a model op and counts against the run's limits.
 - One commit holds `agent.compaction.v1` and the smaller state, then stream `compacted`.
 - Never commit a refused or filtered summary.
@@ -240,12 +257,17 @@ Source: `session.wit`, `wit/cosmonic-agent/docs/features/session-authorship/SPEC
 The Pi harness (`harnesses/pi`) runs a JavaScript loop on QuickJS built by componentize-qjs. Replace
 the framework's model provider with one that calls `cosmonic:agent/chat` and keep the rest
 unmodified. Build from a copy of the WIT with the `@unstable` gates removed, since componentize-qjs
-cannot enable a feature. Compose an empty filesystem in front with `wac` so the result imports none.
+cannot enable a feature. The QuickJS runtime links filesystem support, so compose an empty
+filesystem in front of it with **`wac`** (the WebAssembly Compositions tool, which links components
+into one by connecting one's exports to another's imports) and the result imports none.
 Use `wasi:clocks` for timers and `wasi:random` for ids, never `Math.random`, whose state is frozen
 into the snapshot.
 
-[VERIFY: whether componentize-qjs builds against `cosmonic:agent@0.5.0` and the snapshot patch in
-`harnesses/pi/patches/componentize-qjs.patch` is still needed; the guide was written for 0.4.2.]
+The Pi harness is built against `cosmonic:agent@0.4.2`, with componentize-qjs pinned at v0.4.5
+plus one commit and carrying `harnesses/pi/patches/componentize-qjs.patch`. A build against 0.5.0
+has not been tested yet. Of the patch's two fixes, the one for `async` imports is upstream from
+componentize-qjs 0.5.0, and the one that links the real `wasi:http` during initialization is not.
+Read `harnesses/pi/README.md` before moving to a newer componentize-qjs.
 
 Source: `docs/guides/building-a-harness.md` (Notes for JavaScript), `harnesses/pi/README.md`.
 
