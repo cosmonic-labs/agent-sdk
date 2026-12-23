@@ -49,8 +49,8 @@ is. A harness never gets network or file access of its own.
 `cosmonic:agent` is published to `ghcr.io/cosmonic-labs/cosmonic/agent`. The registry mapping is
 [`wit/wkg-registries.toml`](https://github.com/cosmonic-labs/agent-sdk/blob/main/wit/wkg-registries.toml)
 in the agent-sdk repository. Copy it into the project, then fetch with **`wkg`**, the WebAssembly
-package tool that downloads WIT packages from OCI registries the way `npm install` downloads npm
-packages:
+package tool that downloads WIT packages from OCI registries (the kind that store container
+images) the way `npm install` downloads npm packages:
 
 ```shell
 export WKG_CONFIG_FILE=$PWD/wkg-registries.toml
@@ -130,8 +130,9 @@ Stable without any feature: `agent`, `tool-provider`, the inference worlds, `too
 ## Build target
 
 - **New project:** build for WASI 0.3 with `wasm32-wasip3`. On Rust 1.100 or newer the target ships
-  with a prebuilt standard library. Make the crate a `cdylib` with `wit-bindgen` as a dependency
-  (the full `Cargo.toml` is in [references/tools.md](references/tools.md#2-implement-it)), then:
+  with a prebuilt standard library. Make the crate a `cdylib` (the library type Cargo builds into a
+  `.wasm` file) with `wit-bindgen` as a dependency (the full `Cargo.toml` is in
+  [references/tools.md](references/tools.md#2-implement-it)), then:
 
   ```shell
   rustup target add wasm32-wasip3

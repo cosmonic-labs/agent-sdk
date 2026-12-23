@@ -105,8 +105,8 @@ For WIT design beyond these rules, load the `wit-interface-design` skill.
 
 ## 2. Implement it
 
-A tool is a Rust library crate built as a `cdylib`, so the build writes a `.wasm` file. Its
-`Cargo.toml`:
+A tool is a Rust library crate built as a `cdylib`, the library type Cargo builds into a `.wasm`
+file. Its `Cargo.toml`:
 
 ```toml
 [package]
@@ -126,7 +126,8 @@ lto = true
 strip = true
 ```
 
-Without `crate-type = ["cdylib"]`, Cargo builds only an `.rlib` and writes no component. Put the WIT
+Without `crate-type = ["cdylib"]`, Cargo builds only an `.rlib` (a library other Rust crates link
+against) and writes no component. Put the WIT
 from step 1 in `wit/`, beside `Cargo.toml`. A tool that also calls WASI 0.3 interfaces, such as
 `wasi:http/client`, adds `wasip3 = "0.12.0"`.
 

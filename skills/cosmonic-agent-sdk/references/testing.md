@@ -18,7 +18,9 @@ wasm-tools component wit <component.wasm>
 This lists every import and export. Fail the build on anything you did not intend, such as
 `wasi:http/client`, `wasi:sockets`, or `wasi:filesystem` in a harness. An allowlist is safer than a
 denylist, because a new import then needs a deliberate change.
-`harnesses/shared/scripts/check-harness.mjs` is an allowlist check you can copy.
+`harnesses/shared/scripts/check-harness.mjs` is an allowlist check you can copy. For a
+`wasm32-wasip3` build, add `types` to its `wasi:cli` pattern, since it does not list the type-only
+`wasi:cli/types` that WASI 0.3 adds.
 
 ## Test a tool
 

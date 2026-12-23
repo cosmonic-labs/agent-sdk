@@ -107,12 +107,13 @@ the conversation is complete (see `components/minimal-agent/src/model.rs`). On e
   record (`timeout-ms` and an optional `hint` for how to retry within it).
 - **Continue on `pause-turn`:** append the reply and call again.
 - **Pass the run's `effort` and `trace-parent`** in `chat-options`. Send the run's `effort` as it
-  is, even when the model description's `effort-levels` is empty or does not list it: an empty list
-  means the provider's levels are unknown, not that the model takes no effort, and an unlisted level
-  may still be sent. The provider then follows your `on-unrepresentable` policy: under `adapt` it
-  maps the level to one it accepts and reports the change, and under `refuse` it fails the request.
-  When the run sets no `effort`, the choice is yours: pick from `effort-levels`, or send none when
-  the list is empty.
+  is, even when the model description's `effort-levels` is empty or does not list it. The list is
+  empty when the provider knows no levels, or when `supported-options` is known and lacks `effort`,
+  so an empty list alone does not mean the model takes no effort setting, and an unlisted level may
+  still be sent. The provider then follows your `on-unrepresentable` policy: under `adapt` it adapts
+  the request (mapping the level, or ignoring the option) and reports each change, and under
+  `refuse` it refuses and says what it could not represent. When the run sets no `effort`, the
+  choice is yours: pick from `effort-levels`, or send none when the list is empty.
 - **Record the call:** commit `agent.op.v1` (`target: "model"`, a fresh op id) before it, and
   `agent.op-result.v1` after.
 
@@ -265,8 +266,9 @@ into the snapshot.
 
 The Pi harness is built against `cosmonic:agent@0.4.2`, with componentize-qjs pinned at v0.4.5
 plus one commit and carrying `harnesses/pi/patches/componentize-qjs.patch`. A build against 0.5.0
-has not been tested yet. Of the patch's two fixes, the one for `async` imports is upstream from
-componentize-qjs 0.5.0, and the one that links the real `wasi:http` during initialization is not.
+has not been tested yet. Of the patch's two fixes, the one for `async` imports is included upstream
+from componentize-qjs 0.5.0 on, and the one that links the real `wasi:http` during initialization is
+not upstream.
 Read `harnesses/pi/README.md` before moving to a newer componentize-qjs.
 
 Source: `docs/guides/building-a-harness.md` (Notes for JavaScript), `harnesses/pi/README.md`.
