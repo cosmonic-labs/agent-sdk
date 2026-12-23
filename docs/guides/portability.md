@@ -136,7 +136,7 @@ You can check a built component's reach on any machine:
 wasm-tools component wit target/wasm32-wasip2/release/minimal_agent.wasm
 ```
 
-Some language runtimes bring extra imports. Rust's standard library adds `wasi:cli`, `wasi:io` and `wasi:clocks` 0.2 imports to print a panic message, and none of them reaches the network or the filesystem. A host may refuse a harness that imports more than this, and each host decides what reach it grants each import.
+Some language runtimes bring extra imports. Rust's standard library links a panic path that adds `wasi:cli`, `wasi:io`, and `wasi:clocks` 0.2 imports on `wasm32-wasip2`, and `wasi:cli` and `wasi:clocks` 0.3 imports on `wasm32-wasip3`. Among them are standard input and the terminal queries, which a conforming host serves empty and with no terminal ([CONFORMANCE 2.11](../../wit/cosmonic-agent/docs/features/subagents/CONFORMANCE.md#211-standard-input-and-terminals-carry-nothing)), and none of them reaches the network or the filesystem. A host may refuse a harness that imports more than this, and each host decides what reach it grants each import.
 
 ### Versioning and compatibility
 

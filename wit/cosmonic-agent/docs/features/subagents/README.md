@@ -71,7 +71,9 @@ flowchart LR
 A grant for an interface the component does not import adds nothing, so it is dropped.
 Imports are also covered by the component's role:
 an agent may import what the `agent` world offers and the powers its parent gave it,
-while a tool component gets only function-less type interfaces (CONFORMANCE 3.3).
+while a tool component gets only what every role gets:
+clocks, randomness, its environment, exit, standard output and error,
+an empty standard input with no terminal, WASI 0.2's stream plumbing, and function-less type interfaces (CONFORMANCE 3.3).
 An import that neither its role nor its grants cover means the component is refused.
 A tool that cannot open a socket is then a property of the binary, not a promise.
 An agent loads, sets aside or hands to a subagent a whole tool component, never a single tool,
